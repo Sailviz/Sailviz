@@ -35,6 +35,39 @@ export async function findFleet(id: string) {
   return result;
 }
 
+export async function findFleetandRace(id: string) {
+  var result = await prisma.fleet.findUnique({
+    where: {
+      id: id,
+    },
+    include: {
+      race: {
+        include: {
+          series: true,
+        },
+      },
+      results: {
+        include: {
+          laps: {
+            orderBy: {
+              time: "asc",
+            },
+          },
+          boat: true,
+        },
+      },
+      fleetSettings: {
+        include: {
+          boats: true,
+          classFlag: true,
+          preparatoryFlag: true,
+        },
+      },
+    },
+  });
+  return result;
+}
+
 async function createFleet(raceId: string, fleetSettingsId: string) {
   var res = await prisma.fleet.create({
     data: {
@@ -200,3 +233,80 @@ export const fleet_find = os.fleet.find.handler(async ({ input }) => {
     throw new ORPCError("NOT_FOUND");
   }
 });
+
+export const fleet_export_results = os.fleet.exportResults.handler(
+  async ({ input }) => {
+    const fleet = await findFleetandRace(input.fleetId);
+    if (fleet == undefined || fleet == null) {
+      throw new ORPCError("NOT_FOUND");
+    }
+
+    var csvRows: string[] = [];
+
+    const csvheaders =
+      fleet.race.Type == "Handicap"
+        ? [
+            "HelmName",
+            "CrewName",
+            "Class",
+            "SailNo",
+            "Laps",
+            "Elapsed",
+            "Corrected",
+            "HandicapPosition",
+            "Code",
+          ]
+        : [
+            "HelmName",
+            "CrewName",
+            "Class",
+            "SailNo",
+            "Laps",
+            "PursuitPosition",
+            "Code",
+          ];
+
+    csvRows.push(csvheaders.join(","));
+
+    fleet.results.forEach((result) => {
+      if (fleet == undefined || result.boat == undefined) return;
+      var time = new Date((result.finishTime - fleet.startTime) * 1000)
+        .toISOString()
+        .substring(11, 19);
+      var values =
+        fleet.race.Type == "Handicap"
+          ? [
+              result.Helm,
+              result.Crew,
+              result.boat.name,
+              result.SailNumber,
+              result.laps.length,
+              result.finishTime == -1 ? "" : time,
+              result.CorrectedTime,
+              result.HandicapPosition,
+              result.resultCode,
+            ]
+          : [
+              result.Helm,
+              result.Crew,
+              result.boat.name,
+              result.SailNumber,
+              result.laps.length,
+              result.PursuitPosition,
+              result.resultCode,
+            ];
+      //join values with comma
+      csvRows.push(values.join(","));
+    });
+
+    let data = csvRows.join("\n");
+
+    // Creating a Blob for having a csv file format
+    // and passing the data with type
+    const blob = new Blob([data], { type: "text/csv" });
+
+    const fileName = `${fleet.race.series.name}-${fleet.race.number}-${fleet.fleetSettings.name}_Results.csv`;
+
+    return new File([data], fileName, { type: "text/csv" });
+  },
+);

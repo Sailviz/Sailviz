@@ -32,6 +32,7 @@ import {
 } from "./routes/boats";
 import {
   createFleetSettings,
+  fleet_export_results,
   fleet_find,
   fleet_settings_delete,
   fleet_settings_find,
@@ -178,6 +179,7 @@ export const mainRouter = os.router({
       delete: fleet_settings_delete,
       update: fleet_settings_update,
     },
+    exportResults: fleet_export_results,
   },
   organization: {
     session: org_session,

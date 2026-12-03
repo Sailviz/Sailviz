@@ -32,6 +32,7 @@ function Page() {
     const queryClient = useQueryClient()
 
     const updateResultMutation = useMutation(orpcClient.result.update.mutationOptions())
+    const fetchExport = useMutation(orpcClient.fleet.exportResults.mutationOptions())
 
     const [calculateEnabled, setCalculateEnabled] = React.useState(false)
     const [calculatingResults, setCalculatingResults] = React.useState(false)
@@ -101,8 +102,18 @@ function Page() {
 
     const downloadResults = async () => {
         race.fleets.forEach(async (fleet: any) => {
-            // by pointing the browser to the api endpoint, the browser will download the file
-            window.location.assign(`/api/ExportFleetResults?id=${fleet.id}`)
+            const file = await fetchExport.mutateAsync({ fleetId: fleet.id })
+
+            const url = window.URL.createObjectURL(file)
+
+            const a = document.createElement('a')
+            a.href = url
+            a.download = file.name
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+
+            window.URL.revokeObjectURL(url)
         })
     }
 

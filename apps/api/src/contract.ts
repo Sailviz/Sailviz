@@ -160,6 +160,7 @@ export const ORPCcontract = {
         .input(Types.FleetSettingsSchema)
         .output(Types.FleetSettingsSchema),
     },
+    exportResults: oc.input(z.object({ fleetId: z.string() })).output(z.file()),
   },
   boat: {
     standard: {
