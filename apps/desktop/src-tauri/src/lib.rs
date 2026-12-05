@@ -15,7 +15,6 @@ pub fn run(fullscreen: bool) {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_sharekit::init())
         .plugin(tauri_plugin_updater::Builder::new().build());
 
     if cfg!(debug_assertions) {
