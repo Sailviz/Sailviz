@@ -76,7 +76,10 @@ export function computeAnalysis(
   const odm = courseBuoys.find((b) => b.buoy.name === "ODM")?.buoy;
   const startLine: StartLine | null = idm && odm ? { a: idm, b: odm } : null;
 
-  const laps = detectLaps(track, startLine, marks, marksSource, sailing.manoeuvres);
+  const laps = detectLaps(track, startLine, marks, marksSource, sailing.manoeuvres, {
+    series: sailing.wind,
+    overall: sailing.windDirection,
+  });
   console.log(
     `[analysis] Laps (${laps.method}): ${laps.laps.map((l) => `R${l.race}L${l.number} ${(l.duration / 1000).toFixed(0)}s`).join(", ") || "none"}`,
   );

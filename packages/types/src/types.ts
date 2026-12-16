@@ -279,6 +279,23 @@ export const ManoeuvreSchema = z.object({
 });
 export type Manoeuvre = z.infer<typeof ManoeuvreSchema>;
 
+/** Part of a lap between two marks (or the start/finish line). */
+export const ActivityLegSchema = z.object({
+  from: z.string(), // mark name, or "Start/finish"
+  to: z.string(),
+  start: z.number(), // ms
+  end: z.number(), // ms
+  duration: z.number(), // ms
+  distance: z.number(), // metres sailed
+  avgSpeed: z.number(), // m/s along the track
+  courseDistance: z.number().nullable(), // metres in a straight line between the marks
+  tacks: z.number(),
+  gybes: z.number(),
+  // Point of sail from the direction between the marks and the wind
+  kind: z.enum(["upwind", "reach", "downwind", "unknown"]),
+});
+export type ActivityLeg = z.infer<typeof ActivityLegSchema>;
+
 /** A lap found in an activity's GPS track (not a race result lap). */
 export const ActivityLapSchema = z.object({
   race: z.number(), // 1-based; a long break between laps starts a new race
@@ -290,6 +307,7 @@ export const ActivityLapSchema = z.object({
   avgSpeed: z.number(), // m/s
   tacks: z.number(),
   gybes: z.number(),
+  legs: z.array(ActivityLegSchema).optional(),
 });
 export type ActivityLap = z.infer<typeof ActivityLapSchema>;
 

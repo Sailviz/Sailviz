@@ -1,5 +1,5 @@
 import type * as Types from "@sailviz/types";
-import type { CourseMark } from "./sailing";
+import { angleDelta, windAt, type CourseMark } from "./sailing";
 
 // Lap detection, and inferring course marks from the track.
 //
@@ -31,6 +31,10 @@ const TYPICAL_LAP_TOLERANCE = 0.3; // laps within this fraction of each other ar
 const BREAK_FACTOR = 1.75; // a "lap" this many times the median lap is a break between races
 const SHORT_FACTOR = 0.5; // a "lap" under this fraction of the median is noise (e.g. circling before the start)
 const MIN_LAP_S = 60; // shorter is noise, not a lap
+const MIN_LEG_S = 20; // shorter "legs" (e.g. two marks rounded together) are merged away
+const UPWIND_MAX_ANGLE = 70; // a leg whose marks are within this of the wind is upwind
+const DOWNWIND_MIN_ANGLE = 110; // ...beyond this from it, downwind; in between, a reach
+const LINE_NAME = "Start/finish";
 
 // --- types ---------------------------------------------------------------
 
@@ -48,6 +52,11 @@ export interface StartLine {
   b: Point;
 }
 
+export interface WindInfo {
+  series: Types.WindSample[];
+  overall: number | null;
+}
+
 // --- entry points ----------------------------------------------------------
 
 /**
@@ -59,6 +68,7 @@ export function detectLaps(
   marks: CourseMark[],
   marksSource: MarksSource,
   manoeuvres: Types.Manoeuvre[],
+  wind: WindInfo = { series: [], overall: null },
 ): LapAnalysis {
   const marksOut = marks.map((m) => ({ name: m.name, lat: round6(m.lat), lon: round6(m.lon) }));
   const result = (method: LapAnalysis["method"], mark: CourseMark | null, laps: Lap[]): LapAnalysis => ({
@@ -82,7 +92,9 @@ export function detectLaps(
   if (startLine) {
     const boundaries = lineCrossings(track, startLine.a, startLine.b);
     if (boundaries.length >= 2) {
-      return result("startLine", null, buildLaps(track, boundaries, manoeuvres, marks.map(visitsOf)));
+      const laps = buildLaps(track, boundaries, manoeuvres, marks.map(visitsOf));
+      const linePoint = { lat: (startLine.a.lat + startLine.b.lat) / 2, lon: (startLine.a.lon + startLine.b.lon) / 2 };
+      return result("startLine", null, addLegs(laps, track, manoeuvres, marks, { name: LINE_NAME, ...linePoint }, wind));
     }
   }
 
@@ -91,10 +103,11 @@ export function detectLaps(
   if (lapMark) {
     const boundaries = visitsOf(lapMark);
     if (boundaries.length >= 2) {
+      const laps = buildLaps(track, boundaries, manoeuvres, marks.slice(1).map(visitsOf));
       return result(
         marksSource === "inferred" ? "inferredMark" : "courseMark",
         lapMark,
-        buildLaps(track, boundaries, manoeuvres, marks.slice(1).map(visitsOf)),
+        addLegs(laps, track, manoeuvres, marks, lapMark, wind),
       );
     }
   }
@@ -326,22 +339,95 @@ function buildLaps(
     previousWasBreak = false;
     number++;
 
-    const distance = trackDistance(track, iv.start, iv.end);
-    const duration = iv.end - iv.start;
-    const inLap = manoeuvres.filter((m) => m.timestamp >= iv.start && m.timestamp < iv.end);
-    laps.push({
-      race,
-      number,
-      start: Math.round(iv.start),
-      end: Math.round(iv.end),
-      duration: Math.round(duration),
-      distance: Math.round(distance),
-      avgSpeed: Math.round((distance / (duration / 1000)) * 100) / 100,
-      tacks: inLap.filter((m) => m.type === "tack" || (m.type === "rounding" && m.via === "tack")).length,
-      gybes: inLap.filter((m) => m.type === "gybe" || (m.type === "rounding" && m.via === "gybe")).length,
-    });
+    laps.push({ race, number, ...intervalStats(track, manoeuvres, iv.start, iv.end) });
   }
   return laps;
+}
+
+/** Time, distance, speed and manoeuvres between two times. */
+function intervalStats(track: Types.Position[], manoeuvres: Types.Manoeuvre[], start: number, end: number) {
+  const distance = trackDistance(track, start, end);
+  const duration = end - start;
+  const inside = manoeuvres.filter((m) => m.timestamp >= start && m.timestamp < end);
+  return {
+    start: Math.round(start),
+    end: Math.round(end),
+    duration: Math.round(duration),
+    distance: Math.round(distance),
+    avgSpeed: duration > 0 ? Math.round((distance / (duration / 1000)) * 100) / 100 : 0,
+    tacks: inside.filter((m) => m.type === "tack" || (m.type === "rounding" && m.via === "tack")).length,
+    gybes: inside.filter((m) => m.type === "gybe" || (m.type === "rounding" && m.via === "gybe")).length,
+  };
+}
+
+/**
+ * Split each lap into legs at the mark roundings inside it. A lap runs from
+ * the lap boundary (Mark 1 or the start/finish line) round the course and back.
+ */
+function addLegs(
+  laps: Lap[],
+  track: Types.Position[],
+  manoeuvres: Types.Manoeuvre[],
+  marks: CourseMark[],
+  boundary: CourseMark,
+  wind: WindInfo,
+): Lap[] {
+  const byName = new Map(marks.map((m) => [m.name, m] as const));
+  byName.set(boundary.name, boundary);
+
+  return laps.map((lap) => {
+    const roundings = manoeuvres
+      .filter(
+        (m) =>
+          m.type === "rounding" &&
+          m.markName &&
+          m.timestamp > lap.start + MIN_LEG_S * 1000 &&
+          m.timestamp < lap.end - MIN_LEG_S * 1000 &&
+          // the lap boundary mark itself is where the lap starts and ends
+          m.markName !== boundary.name,
+      )
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    const waypoints = [
+      { name: boundary.name, t: lap.start },
+      ...roundings.map((r) => ({ name: r.markName!, t: r.timestamp })),
+      { name: boundary.name, t: lap.end },
+    ];
+    // Drop waypoints too close to the previous one (e.g. two marks rounded together)
+    const kept = waypoints.filter(
+      (w, i) => i === 0 || i === waypoints.length - 1 || w.t - waypoints[i - 1].t >= MIN_LEG_S * 1000,
+    );
+
+    const legs: Types.ActivityLeg[] = kept.slice(1).map((to, i) => {
+      const from = kept[i];
+      const a = byName.get(from.name);
+      const b = byName.get(to.name);
+      return {
+        from: from.name,
+        to: to.name,
+        ...intervalStats(track, manoeuvres, from.t, to.t),
+        courseDistance: a && b ? Math.round(haversine(a, b)) : null,
+        kind: legKind(a, b, from.t, to.t, wind),
+      };
+    });
+    return { ...lap, legs };
+  });
+}
+
+/** Upwind, reach or downwind, from the direction between the marks relative to the wind at the time. */
+function legKind(
+  a: Point | undefined,
+  b: Point | undefined,
+  start: number,
+  end: number,
+  wind: WindInfo,
+): Types.ActivityLeg["kind"] {
+  if (!a || !b || wind.overall === null || haversine(a, b) < 20) return "unknown";
+  const w = windAt(wind.series, (start + end) / 2, wind.overall);
+  const angle = Math.abs(angleDelta(w, bearing(a, b)));
+  if (angle <= UPWIND_MAX_ANGLE) return "upwind";
+  if (angle >= DOWNWIND_MIN_ANGLE) return "downwind";
+  return "reach";
 }
 
 /**
@@ -388,6 +474,14 @@ function haversine(a: Point, b: Point): number {
   const h =
     Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function bearing(a: Point, b: Point): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLon = rad(b.lon - a.lon);
+  const y = Math.sin(dLon) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
 function round6(x: number) {

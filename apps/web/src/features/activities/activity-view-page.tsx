@@ -12,8 +12,9 @@ import { useUploadGPXFile } from './upload'
 import { useState, type ChangeEvent } from 'react'
 import { useLoaderData } from '@tanstack/react-router'
 import type { Session } from '@lib/session'
-import { lapsOf } from '@lib/activityLaps'
+import { lapsOf, type TrackSelection } from '@lib/activityLaps'
 import { LapTable } from './LapTable'
+import { LegComparison } from './LegComparison'
 
 const ActivityViewPage = ({ activityId }: { activityId: string }) => {
     const session: Session = useLoaderData({ from: `__root__` })
@@ -24,7 +25,8 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
     const analyseActivityMutation = useMutation(orpcClient.activity.analyse.mutationOptions())
 
     const { uploadGPXFile } = useUploadGPXFile()
-    const [selectedLap, setSelectedLap] = useState<string | null>(null)
+    // Lap or leg picked in the tables, highlighted on the map
+    const [selection, setSelection] = useState<TrackSelection | null>(null)
     const [analyseError, setAnalyseError] = useState<string | null>(null)
     const lapAnalysis = lapsOf(activity?.activityAnalysis)
 
@@ -65,7 +67,7 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
         } catch {
             setAnalyseError('Recalculating failed. Try again in a moment.')
         }
-        setSelectedLap(null)
+        setSelection(null)
         await queryClient.invalidateQueries({ queryKey: orpcClient.activity.find.key({ input: { activityId } }) })
     }
 
@@ -111,7 +113,7 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
                     raceId={null}
                     windowHeight={600}
                     activityId={activityId}
-                    selectedLap={selectedLap}
+                    selection={selection}
                     canEditMarks={!!activity && activity.user?.id === session?.user?.id}
                 />
             </div>
@@ -124,7 +126,13 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
             {lapAnalysis && lapAnalysis.laps.length > 0 && (
                 <div className='mt-4'>
                     <h3 className='mb-2 text-lg font-semibold'>Laps</h3>
-                    <LapTable lapAnalysis={lapAnalysis} selectedLap={selectedLap} onSelectLap={setSelectedLap} />
+                    <LapTable lapAnalysis={lapAnalysis} selection={selection} onSelect={setSelection} />
+                </div>
+            )}
+            {lapAnalysis && lapAnalysis.laps.filter(l => l.legs && l.legs.length > 0).length >= 2 && (
+                <div className='mt-6'>
+                    <h3 className='mb-2 text-lg font-semibold'>Legs compared across laps</h3>
+                    <LegComparison laps={lapAnalysis.laps} selection={selection} onSelect={setSelection} />
                 </div>
             )}
         </PageContainer>

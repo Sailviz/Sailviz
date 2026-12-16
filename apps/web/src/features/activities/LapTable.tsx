@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import * as Types from '@sailviz/types'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@components/ui/table'
-import { formatDuration, lapColor, lapKey } from '@lib/activityLaps'
+import { formatDuration, lapColor, lapKey, type TrackSelection } from '@lib/activityLaps'
 
 const MS_TO_KNOTS = 1.943844
 const METRES_PER_NM = 1852
@@ -20,12 +20,12 @@ const METHOD_LABEL: Record<Types.LapAnalysis['method'], string> = {
  */
 export function LapTable({
     lapAnalysis,
-    selectedLap,
-    onSelectLap
+    selection,
+    onSelect
 }: {
     lapAnalysis: Types.LapAnalysis
-    selectedLap: string | null
-    onSelectLap: (key: string | null) => void
+    selection: TrackSelection | null
+    onSelect: (selection: TrackSelection | null) => void
 }) {
     const { laps } = lapAnalysis
     const races = [...new Set(laps.map(l => l.race))]
@@ -76,13 +76,13 @@ export function LapTable({
                                 {raceLaps.map(lap => {
                                     const key = lapKey(lap)
                                     const index = laps.indexOf(lap)
-                                    const selected = key === selectedLap
+                                    const selected = key === selection?.key
                                     return (
                                         <TableRow
                                             key={key}
                                             data-state={selected ? 'selected' : undefined}
                                             className='cursor-pointer'
-                                            onClick={() => onSelectLap(selected ? null : key)}
+                                            onClick={() => onSelect(selected ? null : { key, start: lap.start, end: lap.end })}
                                         >
                                             <TableCell>
                                                 <span className='inline-block h-3 w-3 rounded-full' style={{ backgroundColor: lapColor(index) }} />

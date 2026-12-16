@@ -6,7 +6,7 @@ import 'leaflet/dist/leaflet.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import L from 'leaflet'
 import * as Types from '@sailviz/types'
-import { lapColor, lapKey, lapsOf } from '@lib/activityLaps'
+import { lapColor, lapKey, lapsOf, type TrackSelection } from '@lib/activityLaps'
 import { CourseMarksLayer, CourseMarksToolbar } from './CourseMarks'
 
 type TailLength = 'full' | number
@@ -75,14 +75,14 @@ export default function ActivityMap({
     raceId,
     windowHeight,
     activityId,
-    selectedLap = null,
+    selection = null,
     canEditMarks = false
 }: {
     raceId: string | null
     windowHeight: number
     activityId: string
-    /** lapKey of a lap to highlight, zoom to and move playback to. */
-    selectedLap?: string | null
+    /** A lap or leg to highlight, zoom to and move playback to. */
+    selection?: TrackSelection | null
     /** Whether the viewer may move, add and remove course marks (the activity's owner). */
     canEditMarks?: boolean
 }) {
@@ -284,18 +284,25 @@ export default function ActivityMap({
         }))
     }, [track, laps])
 
-    // Selecting a lap moves playback to its start
+    // The selected lap or leg, drawn in the colour of the lap it's in
+    const selectedSegment = useMemo(() => {
+        if (!selection || !track) return null
+        const lapIndex = laps.findIndex(l => selection.start >= l.start && selection.start < l.end)
+        return {
+            color: lapIndex >= 0 ? lapColor(lapIndex) : TRACK_COLOR,
+            positions: track.filter(p => p.timestamp >= selection.start && p.timestamp <= selection.end).map(p => [p.lat, p.lon] as [number, number])
+        }
+    }, [selection, track, laps])
+
+    // Selecting a lap or leg moves playback to its start
     useEffect(() => {
-        if (!selectedLap || !track) return
-        const lap = laps.find(l => lapKey(l) === selectedLap)
-        if (!lap) return
-        const index = track.findIndex(p => p.timestamp >= lap.start)
+        if (!selection || !track) return
+        const index = track.findIndex(p => p.timestamp >= selection.start)
         if (index < 0) return
         setIsPlaying(false)
         setScrubIndex(index)
         setCurrentPosition([track[index].lat, track[index].lon])
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedLap, track])
+    }, [selection, track])
 
     const currentTime = track && currentPosition ? track[Math.min(scrubIndex, track.length - 1)]?.timestamp : null
     const currentWind = overallWind === null ? null : windAt(windSeries, currentTime ?? windSeries[0]?.timestamp ?? 0, overallWind)
@@ -459,17 +466,20 @@ export default function ActivityMap({
                                     }
                                 />
                                 {showLaps &&
-                                    lapSegments.map(seg => {
-                                        const selected = seg.key === selectedLap
-                                        const dimmed = selectedLap !== null && !selected
-                                        return (
-                                            <Polyline
-                                                key={`lap-${seg.key}-${selected ? 's' : dimmed ? 'd' : 'n'}`}
-                                                positions={seg.positions}
-                                                pathOptions={{ color: seg.color, weight: selected ? 6 : 4, opacity: dimmed ? 0.2 : 0.9 }}
-                                            />
-                                        )
-                                    })}
+                                    lapSegments.map(seg => (
+                                        <Polyline
+                                            key={`lap-${seg.key}-${selectedSegment ? 'd' : 'n'}`}
+                                            positions={seg.positions}
+                                            pathOptions={{ color: seg.color, weight: 4, opacity: selectedSegment ? 0.2 : 0.9 }}
+                                        />
+                                    ))}
+                                {!ghost && selectedSegment && (
+                                    <Polyline
+                                        key={`selected-${selection?.key}`}
+                                        positions={selectedSegment.positions}
+                                        pathOptions={{ color: selectedSegment.color, weight: 6, opacity: 1 }}
+                                    />
+                                )}
                             </>
                         )
                     })()}
@@ -571,7 +581,7 @@ export default function ActivityMap({
                     </>
                 )}
                 <FitBounds buoys={race?.courseBuoys?.map(m => m.buoy)} track={activityData.position} />
-                <FitToLap positions={lapSegments.find(seg => seg.key === selectedLap)?.positions ?? null} />
+                <FitToLap positions={selectedSegment?.positions ?? null} />
             </MapContainer>
             <div className='controls-container' style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '10px' }}>
                 <button onClick={() => setIsPlaying(!isPlaying)} className='control-button play-pause' style={{ fontSize: '1.5rem', padding: '10px' }}>

@@ -8,6 +8,13 @@ export function lapColor(index: number): string {
     return LAP_COLORS[index % LAP_COLORS.length]
 }
 
+/** A stretch of the track picked in the lap or leg tables, to highlight on the map. */
+export interface TrackSelection {
+    key: string
+    start: number // ms
+    end: number // ms
+}
+
 /** Stable key for a lap, used to select it in the table and on the map. */
 export function lapKey(lap: Types.ActivityLap): string {
     return `${lap.race}-${lap.number}`
@@ -26,4 +33,9 @@ export function formatDuration(ms: number): string {
     const s = total % 60
     const mmss = `${String(m).padStart(h ? 2 : 1, '0')}:${String(s).padStart(2, '0')}`
     return h ? `${h}:${mmss}` : mmss
+}
+
+/** Stable key for a leg of a lap. */
+export function legKey(lap: Types.ActivityLap, legIndex: number): string {
+    return `${lapKey(lap)}-leg-${legIndex}`
 }
