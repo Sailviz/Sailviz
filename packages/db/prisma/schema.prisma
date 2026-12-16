@@ -331,6 +331,11 @@ model ActivityAnalysis {
 
   segments Json @default("{}")
   laps     Json @default("{}")
+
+  windDirection Float? // overall direction the wind blows from, degrees true
+  // Nullable: MySQL/MariaDB can't default JSON columns, so existing rows would get an unparseable empty value
+  wind          Json? // [{ timestamp, direction }] to follow wind shifts
+  manoeuvres    Json? // [{ type: "tack" | "gybe", timestamp, lat, lon, ... }]
 }
 
 model Lap {

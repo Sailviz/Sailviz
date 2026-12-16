@@ -254,12 +254,36 @@ export const PositionSchema = z.object({
 });
 export type Position = z.infer<typeof PositionSchema>;
 
+/** Direction the wind blows FROM (degrees true) at a point in time. */
+export const WindSampleSchema = z.object({
+  timestamp: z.number(),
+  direction: z.number(),
+});
+export type WindSample = z.infer<typeof WindSampleSchema>;
+
+export const ManoeuvreSchema = z.object({
+  type: z.enum(["tack", "gybe", "penalty"]), // penalty: a full circle (bow and stern both through the wind)
+  timestamp: z.number(),
+  lat: z.number(),
+  lon: z.number(),
+  headingBefore: z.number(),
+  headingAfter: z.number(),
+  turnAngle: z.number().optional(), // signed degrees actually turned, + = to starboard; can exceed 180
+  speedBefore: z.number(), // m/s, just before the boat starts turning
+  speedAfter: z.number(), // m/s, just after it finishes turning
+});
+export type Manoeuvre = z.infer<typeof ManoeuvreSchema>;
+
 export const ActivityAnalysisSchema = z.object({
   id: z.string(),
   distance: z.number(),
   maxSpeed: z.number(),
   segments: z.any(),
   laps: z.any(),
+  windDirection: z.number().nullable().optional(),
+  // Stored as JSON columns; shapes are WindSample[] and Manoeuvre[]
+  wind: z.any().optional(),
+  manoeuvres: z.any().optional(),
 });
 
 export const ActivityLikeSchema = z.object({

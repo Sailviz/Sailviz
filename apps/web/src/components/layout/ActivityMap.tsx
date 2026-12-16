@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { orpcClient } from '@lib/orpc'
-import { Circle, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import { Icon, type LatLngExpression } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -15,6 +15,38 @@ const TRACK_COLOR = '#FF00FF'
 const BOAT_WIDTH = 14
 const BOAT_LENGTH = 34
 const MIN_HEADING_DISTANCE = 3 // metres
+
+// Sail trim, by true wind angle
+const IN_IRONS_ANGLE = 25 // closer to the wind than this, the sail is drawn on the centreline
+const MIN_BOOM_ANGLE = 8 // close-hauled
+const MAX_BOOM_ANGLE = 85 // dead run
+
+const MS_TO_KNOTS = 1.943844
+
+const MANOEUVRE_STYLE: Record<Types.Manoeuvre['type'], { label: string; color: string }> = {
+    tack: { label: 'Tack', color: '#f59e0b' },
+    gybe: { label: 'Gybe', color: '#0ea5e9' },
+    penalty: { label: 'Penalty turn', color: '#dc2626' }
+}
+
+/** Signed shortest difference b - a in degrees, -180..180. */
+function angleDelta(a: number, b: number): number {
+    return ((((b - a) % 360) + 540) % 360) - 180
+}
+
+/** Wind direction at a time, interpolated from the analysed wind series. */
+function windAt(wind: Types.WindSample[], t: number, fallback: number): number {
+    if (wind.length === 0) return fallback
+    if (t <= wind[0].timestamp) return wind[0].direction
+    for (let i = 1; i < wind.length; i++) {
+        if (t <= wind[i].timestamp) {
+            const a = wind[i - 1]
+            const f = (t - a.timestamp) / (wind[i].timestamp - a.timestamp)
+            return (a.direction + angleDelta(a.direction, wind[i].direction) * f + 360) % 360
+        }
+    }
+    return wind[wind.length - 1].direction
+}
 
 export default function ActivityMap({ raceId, windowHeight, activityId }: { raceId: string | null; windowHeight: number; activityId: string }) {
     const ZOOM_LEVEL = 9
@@ -173,12 +205,39 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
         return 0
     }, [track, scrubIndex, currentPosition])
 
+    // Wind analysis from the worker (null until the activity has been analysed)
+    const analysis = activity?.activityAnalysis
+    const overallWind = analysis?.windDirection ?? null
+    const windSeries = (analysis?.wind ?? []) as Types.WindSample[]
+    const manoeuvres = (analysis?.manoeuvres ?? []) as Types.Manoeuvre[]
+
+    const currentTime = track && currentPosition ? track[Math.min(scrubIndex, track.length - 1)]?.timestamp : null
+    const currentWind = overallWind === null ? null : windAt(windSeries, currentTime ?? windSeries[0]?.timestamp ?? 0, overallWind)
+
+    // Sail trim: true wind angle decides which side the boom is on and how far it is eased
+    const sail = useMemo(() => {
+        if (currentWind === null) return null
+        const twa = angleDelta(currentWind, boatHeading) // + wind over port side, - over starboard
+        const abs = Math.abs(twa)
+        if (abs < IN_IRONS_ANGLE) return { rotation: 0, camber: 0 } // head to wind: sail flogging on the centreline
+        const boom = Math.min(MAX_BOOM_ANGLE, Math.max(MIN_BOOM_ANGLE, MIN_BOOM_ANGLE + ((abs - 40) * (MAX_BOOM_ANGLE - MIN_BOOM_ANGLE)) / 140))
+        // Boom goes to leeward: wind over port (twa > 0) puts it to starboard, which is a negative SVG rotation
+        const side = twa > 0 ? 1 : -1
+        return { rotation: -side * boom, camber: side * 3 }
+    }, [currentWind, boatHeading])
+
     const boatIcon = useMemo(() => {
         const heading = Math.round(boatHeading)
+        // Sail drawn pointing aft from the mast (10,17), bellied to leeward, then rotated about the mast
+        const sailSvg = sail
+            ? `<path d="M10 17 Q${10 + sail.camber * 2} 29 10 41" fill="none" stroke="#1e3a8a" stroke-width="2.2" stroke-linecap="round"
+                   transform="rotate(${Math.round(sail.rotation)} 10 17)"/>`
+            : ''
         return L.divIcon({
             html: `<div style="width:${BOAT_WIDTH}px;height:${BOAT_LENGTH}px;transform:rotate(${heading}deg);transform-origin:50% 50%;">
-                <svg width="${BOAT_WIDTH}" height="${BOAT_LENGTH}" viewBox="0 0 20 48" xmlns="http://www.w3.org/2000/svg">
+                <svg width="${BOAT_WIDTH}" height="${BOAT_LENGTH}" viewBox="0 0 20 48" overflow="visible" xmlns="http://www.w3.org/2000/svg">
                     <path d="M10 1 C16 11 18.5 24 17 46 L3 46 C1.5 24 4 11 10 1 Z" fill="rgba(255,255,255,0.85)" stroke="#d00" stroke-width="2" stroke-linejoin="round"/>
+                    ${sailSvg}
                     <circle cx="10" cy="17" r="1.6" fill="#d00"/>
                 </svg>
             </div>`,
@@ -186,7 +245,7 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
             iconSize: [BOAT_WIDTH, BOAT_LENGTH],
             iconAnchor: [BOAT_WIDTH / 2, BOAT_LENGTH / 2]
         })
-    }, [boatHeading])
+    }, [boatHeading, sail])
 
     // Segments of the trailing tail, each with an opacity that fades with distance behind the boat
     const tailSegments = useMemo(() => {
@@ -252,6 +311,29 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
         // wrapper ensures positioned button sits above the map and can be full-screened
         <div ref={wrapperRef} style={{ position: 'relative', height: windowHeight, width: '100%', zIndex: 2 }}>
             <FullscreenButton wrapper={wrapperRef} />
+            {currentWind !== null && (
+                <div
+                    title={`Wind from ${Math.round(currentWind)}°, estimated from the track. The arrow shows which way it is blowing.`}
+                    style={{
+                        position: 'absolute',
+                        top: 10,
+                        right: 50,
+                        zIndex: 1001,
+                        background: 'white',
+                        border: '1px solid #ddd',
+                        borderRadius: 4,
+                        padding: '4px 8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 13
+                    }}
+                >
+                    {/* Arrow points the way the wind is blowing */}
+                    <span style={{ display: 'inline-block', transform: `rotate(${currentWind + 180}deg)`, fontSize: 16, lineHeight: 1 }}>↑</span>
+                    Wind from {Math.round(currentWind)}°
+                </div>
+            )}
             <MapContainer center={[51.6, -1.9]} zoom={ZOOM_LEVEL} style={{ height: '80%', width: '100%' }}>
                 <TileLayer
                     maxZoom={20}
@@ -273,6 +355,20 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
                     })()}
                 {tailSegments.map((seg, i) => (
                     <Polyline key={`tail-${i}`} positions={seg.positions} pathOptions={{ color: TRACK_COLOR, weight: 4, opacity: seg.opacity, lineCap: 'butt' }} />
+                ))}
+                {manoeuvres.map(m => (
+                    <CircleMarker
+                        key={`man-${m.timestamp}`}
+                        center={[m.lat, m.lon]}
+                        radius={5}
+                        pathOptions={{ color: 'white', weight: 1.5, fillColor: MANOEUVRE_STYLE[m.type].color, fillOpacity: 1 }}
+                    >
+                        <Tooltip direction='top'>
+                            {MANOEUVRE_STYLE[m.type].label}
+                            {m.turnAngle !== undefined && ` ${Math.abs(Math.round(m.turnAngle))}°`} · {(m.speedBefore * MS_TO_KNOTS).toFixed(1)} →{' '}
+                            {(m.speedAfter * MS_TO_KNOTS).toFixed(1)} kn
+                        </Tooltip>
+                    </CircleMarker>
                 ))}
                 {currentPosition && <Marker position={currentPosition} icon={boatIcon} interactive={false} zIndexOffset={1000} />}
                 {race?.courseBuoys?.flatMap(waypoint => {

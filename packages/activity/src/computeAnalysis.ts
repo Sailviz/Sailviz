@@ -1,10 +1,14 @@
 import * as Types from "@sailviz/types";
+import { analyseSailing } from "./sailing";
 
 export interface ActivityAnalysis {
   distance: number;
   maxSpeed: number;
   segments: any;
   laps: any;
+  windDirection: number | null;
+  wind: Types.WindSample[];
+  manoeuvres: Types.Manoeuvre[];
 }
 
 export function computeAnalysis(
@@ -17,6 +21,9 @@ export function computeAnalysis(
       maxSpeed: 0,
       segments: {},
       laps: {},
+      windDirection: null,
+      wind: [],
+      manoeuvres: [],
     };
   }
 
@@ -34,11 +41,17 @@ export function computeAnalysis(
 
   laps = detectLaps(track, courseBuoys);
 
+  const sailing = analyseSailing(track);
+  console.log(
+    `[analysis] Wind: ${sailing.windDirection ?? "unknown"}, tacks: ${sailing.manoeuvres.filter((m) => m.type === "tack").length}, gybes: ${sailing.manoeuvres.filter((m) => m.type === "gybe").length}`,
+  );
+
   return {
     distance,
     maxSpeed,
     segments,
     laps,
+    ...sailing,
   };
 }
 
