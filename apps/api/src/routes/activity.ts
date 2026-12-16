@@ -3,13 +3,15 @@ import * as config from "../config";
 import { ORPCcontract } from "../contract";
 import { randomUUID } from "crypto";
 import { Client as MinioClient } from "minio";
-import prisma from "@sailviz/db";
+import prisma, { Prisma } from "@sailviz/db";
 import { XMLParser } from "fast-xml-parser";
 import { Point } from "@influxdata/influxdb-client";
 import { influxQuery, influxWrite } from "./../influx";
 import * as Types from "@sailviz/types";
-import { analysisQueue } from "@sailviz/queue";
+import { analysisQueue, getAnalysisQueueEvents } from "@sailviz/queue";
 import { authMiddleware } from "../middleware";
+
+const ANALYSE_TIMEOUT_MS = 60_000;
 
 const minioClient = new MinioClient({
   endPoint: config.MINIO_ENDPOINT as string,
@@ -122,21 +124,59 @@ export const activity_saveMetadata = os.activity.saveMetadata
 
 export const activity_analyse = os.activity.analyse
   .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const activity = prisma.activity.findUnique({
+  .handler(async ({ input }) => {
+    const activity = await prisma.activity.findUnique({
       where: {
         id: input.activityId,
       },
     });
-    if (activity != null) {
-      await analysisQueue.add("analyseActivity", {
-        activityId: input.activityId,
-      });
-      return { ok: true };
-    } else {
+    if (activity == null) {
       return { ok: false };
     }
+    return { ok: await analyseAndWait(input.activityId) };
   });
+
+export const activity_setMarks = os.activity.setMarks
+  .use(authMiddleware)
+  .handler(async ({ input, context }) => {
+    const session = context.session as any;
+    const activity = await prisma.activity.findUnique({
+      where: {
+        id: input.activityId,
+      },
+    });
+    if (!activity) {
+      throw new ORPCError("NOT_FOUND");
+    }
+    // Only the activity's owner can change its marks
+    if (activity.userId !== session.user.id) {
+      throw new ORPCError("FORBIDDEN");
+    }
+    await prisma.activity.update({
+      where: {
+        id: input.activityId,
+      },
+      data: {
+        courseMarks: input.marks ?? Prisma.DbNull,
+      },
+    });
+    return { ok: await analyseAndWait(input.activityId) };
+  });
+
+/**
+ * Queue an analysis and wait for the worker to finish it, so the caller can
+ * reload the new analysis straight away. False if it failed or timed out.
+ */
+async function analyseAndWait(activityId: string): Promise<boolean> {
+  const job = await analysisQueue.add("analyseActivity", { activityId });
+  try {
+    await job.waitUntilFinished(getAnalysisQueueEvents(), ANALYSE_TIMEOUT_MS);
+    return true;
+  } catch (err) {
+    console.error(`Analysis of activity ${activityId} failed or timed out`, err);
+    return false;
+  }
+}
 
 export const activity_create = os.activity.create
   .use(authMiddleware)

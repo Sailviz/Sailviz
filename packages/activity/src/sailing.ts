@@ -22,12 +22,19 @@ const HEADING_SMOOTH_S = 6; // heading/speed measured over at least this window 
 const MIN_SAILING_SPEED = 1.0; // m/s (~2 kn); slower samples are ignored for wind
 const MAX_SAMPLE_WEIGHT_S = 10; // cap the weight of a single sample across GPS gaps
 
-const TURN_GAP_S = 8; // ignore this long either side of the turn itself
-const TURN_SPAN_S = 25; // steady-heading windows extend this far from the turn
-const MIN_TURN_ANGLE = 50;
-const MIN_STEADINESS = 0.9; // mean resultant length of headings in the steady windows
+const LEG_TOLERANCE = 25; // a leg ends when the heading leaves its mean by more than this
+const MIN_LEG_S = 6; // shorter steady stretches don't count as a leg
+const MIN_LEG_SAMPLES = 2;
+const LEG_EDGE_S = 12; // heading into/out of a turn is the mean over this much of the leg
+const CHAIN_LEG_S = 10; // legs shorter than this between same-direction turns are part of one turn
+const MIN_TURN_ANGLE = 35; // smallest turn considered; downwind gybes can be this small
+const MIN_COURSE_CHANGE = 50; // a turn that crosses neither line must be at least this to be a rounding
 const MIN_TURN_SPEED = 0.8; // m/s
-const TURN_SEPARATION_S = 20;
+// The heading must get this far past the wind (or dead downwind) to count as crossing it,
+// so jitter while head to wind isn't counted as several tacks
+const CROSSING_MARGIN = 10;
+// A tack and a gybe in the same direction within one turn of at least this much is a penalty circle
+const PENALTY_MIN_TURN = 270;
 // The turn starts/ends when this fraction of the heading change has happened
 const TURN_START_FRACTION = 0.1;
 const TURN_END_FRACTION = 0.9;
@@ -51,7 +58,18 @@ const WIND_SHIFT_LIMIT = 40; // a window may differ from the overall wind by at 
 const MIN_WINDOW_VOTES = 3;
 const GYBE_VOTE_WEIGHT = 0.5; // gybe angles vary more than tack angles
 
+// Mark roundings
+const MARK_RADIUS = 40; // metres; a turn passing this close to a course mark is a rounding of it
+const MARK_PASS_S = 90; // turns at the same mark within this of each other are one rounding
+const INFERRED_ROUNDING_MIN_TURN = 60; // without marks, smaller course changes aren't called roundings
+
 // --- types ---------------------------------------------------------------
+
+export interface CourseMark {
+  name: string;
+  lat: number;
+  lon: number;
+}
 
 export type WindSample = Types.WindSample;
 export type Manoeuvre = Types.Manoeuvre;
@@ -86,11 +104,18 @@ interface Turn {
   /** Speed just before the boat starts turning and just after it finishes, m/s. */
   speedBefore: number;
   speedAfter: number;
+  /** Sample indices spanning the turn: last sample of the leg before, first of the leg after. */
+  from: number;
+  to: number;
 }
 
 // --- entry point -----------------------------------------------------------
 
-export function analyseSailing(track: Types.Position[]): SailingAnalysis {
+/**
+ * @param marks Course marks of the race, if known. With marks, roundings are the
+ * turns at a mark; without, they're guessed from big course changes.
+ */
+export function analyseSailing(track: Types.Position[], marks: CourseMark[] = []): SailingAnalysis {
   const samples = motionSamples(track);
   const sailing = samples.filter((s) => s.speed >= MIN_SAILING_SPEED);
   const turns = detectTurns(samples);
@@ -101,7 +126,7 @@ export function analyseSailing(track: Types.Position[]): SailingAnalysis {
   }
 
   const wind = windSeries(turns, overall, samples);
-  const manoeuvres = classifyTurns(turns, wind, overall);
+  const manoeuvres = classifyTurns(turns, wind, overall, samples, marks);
 
   return { windDirection: round1(overall), wind, manoeuvres };
 }
@@ -168,68 +193,120 @@ function motionSamples(track: Types.Position[]): Sample[] {
 
 // --- turns -------------------------------------------------------------------
 
-/** Sustained heading changes between two steady headings (wind not needed). */
+interface Leg {
+  from: number; // first sample index
+  to: number; // last sample index (inclusive)
+}
+
+/**
+ * Turns between legs of steady heading (wind not needed).
+ *
+ * The track is split into legs wherever the heading leaves the leg's running
+ * mean by more than LEG_TOLERANCE. A turn is whatever happens between one leg
+ * and the next, so legs of any length work, and so does sparse logging. A slow
+ * curve that splits into several small same-direction steps joined by very
+ * short legs is chained back into one turn.
+ */
 function detectTurns(samples: Sample[]): Turn[] {
-  interface Candidate {
-    i: number;
-    delta: number;
-    before: { mean: number; speed: number };
-    after: { mean: number; speed: number };
-    /** Sample indices spanning the turn, from the end of the steady-before window to the start of the steady-after one. */
-    from: number;
-    to: number;
-  }
-  const candidates: Candidate[] = [];
+  const legs = splitLegs(samples);
+  const turns: Turn[] = [];
 
-  let bLo = 0, bHi = 0, aLo = 0, aHi = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const t = samples[i].t;
-    // Sliding window indices: before = [t-SPAN, t-GAP], after = [t+GAP, t+SPAN]
-    while (bLo < samples.length && samples[bLo].t < t - TURN_SPAN_S * 1000) bLo++;
-    while (bHi < samples.length && samples[bHi].t <= t - TURN_GAP_S * 1000) bHi++;
-    while (aLo < samples.length && samples[aLo].t < t + TURN_GAP_S * 1000) aLo++;
-    while (aHi < samples.length && samples[aHi].t <= t + TURN_SPAN_S * 1000) aHi++;
-
-    const before = steadyHeading(samples.slice(bLo, bHi));
-    const after = steadyHeading(samples.slice(aLo, aHi));
-    if (!before || !after) continue;
-
-    const from = bHi - 1;
-    const to = aLo;
-    if (from < 0 || to >= samples.length) continue;
-    const delta = integratedTurn(samples, from, to, before.mean, after.mean);
-    if (Math.abs(delta) >= MIN_TURN_ANGLE) {
-      candidates.push({ i, delta, before, after, from, to });
+  let a = 0;
+  while (a < legs.length - 1) {
+    // Extend the turn across very short legs while it keeps turning the same way
+    let b = a + 1;
+    let delta = boundaryTurn(samples, legs[a], legs[b]);
+    while (
+      b < legs.length - 1 &&
+      legDuration(samples, legs[b]) < CHAIN_LEG_S &&
+      Math.sign(boundaryTurn(samples, legs[b], legs[b + 1])) === Math.sign(delta)
+    ) {
+      b++;
+      delta = boundaryTurn(samples, legs[a], legs[b]);
     }
-  }
 
-  // Keep the strongest turn in each neighbourhood
-  candidates.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-  const accepted: Candidate[] = [];
-  for (const c of candidates) {
-    const t = samples[c.i].t;
-    if (accepted.every((a) => Math.abs(samples[a.i].t - t) > TURN_SEPARATION_S * 1000)) {
-      accepted.push(c);
-    }
-  }
-
-  return accepted
-    .map((c) => {
-      const { entry, exit } = turnEntryExit(samples, c.from, c.to, c.before.mean, c.delta);
-      const apex = turnApex(samples, c.i, c.before.mean, c.after.mean) ?? samples[Math.round((entry + exit) / 2)];
-      return {
+    const before = legEnd(samples, legs[a]);
+    const after = legStart(samples, legs[b]);
+    if (Math.abs(delta) >= MIN_TURN_ANGLE && before.speed >= MIN_TURN_SPEED && after.speed >= MIN_TURN_SPEED) {
+      const from = legs[a].to;
+      const to = legs[b].from;
+      const { entry, exit } = turnEntryExit(samples, from, to, before.mean, delta);
+      const apex = turnApex(samples, from, to, before.mean, after.mean) ?? samples[Math.round((entry + exit) / 2)];
+      turns.push({
         t: apex.t,
         lat: apex.lat,
         lon: apex.lon,
-        before: c.before.mean,
-        after: c.after.mean,
-        delta: c.delta,
-        mid: norm(c.before.mean + c.delta / 2),
+        before: before.mean,
+        after: after.mean,
+        delta,
+        mid: norm(before.mean + delta / 2),
         speedBefore: pathSpeed(samples, entry, -ENTRY_EXIT_SPEED_S),
         speedAfter: pathSpeed(samples, exit, ENTRY_EXIT_SPEED_S),
-      };
-    })
-    .sort((a, b) => a.t - b.t);
+        from,
+        to,
+      });
+      a = b;
+    } else {
+      a++;
+    }
+  }
+  return turns;
+}
+
+/** Greedy split into legs of steady heading; stretches too short to be a leg are left between legs. */
+function splitLegs(samples: Sample[]): Leg[] {
+  const legs: Leg[] = [];
+  let start = 0;
+  let sinSum = 0, cosSum = 0; // heading as a bearing: sin is east, cos is north
+  const close = (end: number) => {
+    const leg = { from: start, to: end };
+    if (end - start + 1 >= MIN_LEG_SAMPLES && legDuration(samples, leg) >= MIN_LEG_S) legs.push(leg);
+  };
+  for (let i = 0; i < samples.length; i++) {
+    const h = rad(samples[i].heading);
+    if (i > start) {
+      const mean = deg(Math.atan2(sinSum, cosSum));
+      if (Math.abs(angleDelta(mean, samples[i].heading)) > LEG_TOLERANCE) {
+        close(i - 1);
+        start = i;
+        sinSum = 0;
+        cosSum = 0;
+      }
+    }
+    sinSum += Math.sin(h);
+    cosSum += Math.cos(h);
+  }
+  if (samples.length) close(samples.length - 1);
+  return legs;
+}
+
+function legDuration(samples: Sample[], leg: Leg): number {
+  return (samples[leg.to].t - samples[leg.from].t) / 1000;
+}
+
+/** Steady heading and speed over the last part of a leg, going into a turn. */
+function legEnd(samples: Sample[], leg: Leg) {
+  let i = leg.to;
+  while (i > leg.from && samples[leg.to].t - samples[i - 1].t <= LEG_EDGE_S * 1000) i--;
+  return headingAndSpeed(samples.slice(Math.min(i, leg.to - 1), leg.to + 1));
+}
+
+/** Steady heading and speed over the first part of a leg, coming out of a turn. */
+function legStart(samples: Sample[], leg: Leg) {
+  let i = leg.from;
+  while (i < leg.to && samples[i + 1].t - samples[leg.from].t <= LEG_EDGE_S * 1000) i++;
+  return headingAndSpeed(samples.slice(leg.from, Math.max(i, leg.from + 1) + 1));
+}
+
+function headingAndSpeed(samples: Sample[]): { mean: number; speed: number } {
+  const m = circularMean(samples);
+  const speed = samples.reduce((a, s) => a + s.speed, 0) / samples.length;
+  return { mean: m ? m.mean : samples[0].heading, speed };
+}
+
+/** Heading change from the end of leg `a` to the start of leg `b`, along the path sailed. */
+function boundaryTurn(samples: Sample[], a: Leg, b: Leg): number {
+  return integratedTurn(samples, a.to, b.from, legEnd(samples, a).mean, legStart(samples, b).mean);
 }
 
 /**
@@ -297,34 +374,20 @@ function pathSpeed(samples: Sample[], i: number, seconds: number): number {
  * detector's own timing is only approximate, because the heading change it
  * measures plateaus across the turn.
  */
-function turnApex(samples: Sample[], i: number, before: number, after: number): Sample | null {
-  const centre = samples[i];
-  const reach = (TURN_GAP_S + 4) * 1000;
-  const cosLat = Math.cos(rad(centre.lat));
+function turnApex(samples: Sample[], from: number, to: number, before: number, after: number): Sample | null {
   const ux = Math.sin(rad(before)) - Math.sin(rad(after)); // east component
   const uy = Math.cos(rad(before)) - Math.cos(rad(after)); // north component
   // Ending up on (nearly) the same heading, e.g. a full circle, has no corner to find
   if (Math.hypot(ux, uy) < 0.3) return null;
-  let best = centre;
-  let bestProj = 0;
-  for (let j = i; j >= 0 && samples[j].t >= centre.t - reach; j--) {
-    const p = (samples[j].lon - centre.lon) * cosLat * ux + (samples[j].lat - centre.lat) * uy;
-    if (p > bestProj) { bestProj = p; best = samples[j]; }
-  }
-  for (let j = i + 1; j < samples.length && samples[j].t <= centre.t + reach; j++) {
-    const p = (samples[j].lon - centre.lon) * cosLat * ux + (samples[j].lat - centre.lat) * uy;
+  const ref = samples[from];
+  const cosLat = Math.cos(rad(ref.lat));
+  let best = ref;
+  let bestProj = -Infinity;
+  for (let j = Math.max(0, from - 1); j <= Math.min(samples.length - 1, to + 1); j++) {
+    const p = (samples[j].lon - ref.lon) * cosLat * ux + (samples[j].lat - ref.lat) * uy;
     if (p > bestProj) { bestProj = p; best = samples[j]; }
   }
   return best;
-}
-
-function steadyHeading(samples: Sample[]): { mean: number; speed: number } | null {
-  if (samples.length < 3) return null;
-  const m = circularMean(samples);
-  if (!m || m.r < MIN_STEADINESS) return null;
-  const speed = samples.reduce((a, s) => a + s.speed, 0) / samples.length;
-  if (speed < MIN_TURN_SPEED) return null;
-  return { mean: m.mean, speed };
 }
 
 // --- wind ------------------------------------------------------------------
@@ -445,29 +508,126 @@ function windSeries(turns: Turn[], overall: number, samples: Sample[]): WindSamp
 
 // --- manoeuvres ------------------------------------------------------------
 
-/** Tacks (bow through the wind) and gybes (stern through the wind); other turns are dropped. */
-function classifyTurns(turns: Turn[], wind: WindSample[], overallWind: number): Manoeuvre[] {
+interface Crossing {
+  type: "tack" | "gybe";
+  /** Sample index where the line was crossed. */
+  at: number;
+  /** +1 turning to starboard, -1 to port. */
+  direction: number;
+}
+
+/**
+ * Tacks (bow through the wind) and gybes (stern through the wind), found by
+ * following the heading through each turn. A turn can hold more than one, e.g.
+ * a tack and an immediate tack back that never settled on the new heading, or
+ * a penalty circle. Turns that cross neither are course changes and dropped.
+ */
+function classifyTurns(
+  turns: Turn[],
+  wind: WindSample[],
+  overallWind: number,
+  samples: Sample[],
+  marks: CourseMark[],
+): Manoeuvre[] {
+  const crossings = turns.map((turn) => windCrossings(turn, samples, windAt(wind, turn.t, overallWind)));
+  const roundings = findRoundings(turns, crossings, samples, marks);
+
   const manoeuvres: Manoeuvre[] = [];
-  for (const turn of turns) {
-    const w = windAt(wind, turn.t, overallWind);
-    // True wind angle: + means wind over the port side, - over starboard
-    const twaBefore = angleDelta(w, turn.before);
-    const twaAfter = twaBefore + turn.delta; // unwrapped along the path the bow took
-    const lo = Math.min(twaBefore, twaAfter);
-    const hi = Math.max(twaBefore, twaAfter);
-    const crosses = (x: number) => lo < x && hi > x;
+  turns.forEach((turn, i) => {
+    const rounding = roundings.get(i);
+    if (rounding) {
+      manoeuvres.push(roundingManoeuvre(turn, crossings[i], rounding));
+      // A rounding that also held several tacks/gybes in quick succession keeps them too
+      if (crossings[i].length > 1) manoeuvres.push(...turnManoeuvres(turn, crossings[i], samples));
+    } else {
+      manoeuvres.push(...turnManoeuvres(turn, crossings[i], samples));
+    }
+  });
+  return manoeuvres.sort((a, b) => a.timestamp - b.timestamp);
+}
 
-    const tacked = crosses(0) || crosses(360) || crosses(-360); // bow through the wind
-    const gybed = crosses(180) || crosses(-180) || crosses(540) || crosses(-540); // stern through the wind
+/**
+ * Which turns are mark roundings. With course marks: per pass of a mark, the
+ * turn that came closest to it. Without: big course changes that crossed
+ * neither the wind nor dead downwind (heading up or bearing away round a mark).
+ */
+function findRoundings(
+  turns: Turn[],
+  crossings: Crossing[][],
+  samples: Sample[],
+  marks: CourseMark[],
+): Map<number, { mark: CourseMark | null }> {
+  const roundings = new Map<number, { mark: CourseMark | null }>();
 
-    let type: Manoeuvre["type"];
-    if (tacked && gybed) type = "penalty"; // round in a circle
-    else if (tacked) type = "tack";
-    else if (gybed) type = "gybe";
-    else continue; // a course change on the same tack (mark rounding, bear away...)
+  if (marks.length === 0) {
+    turns.forEach((turn, i) => {
+      if (crossings[i].length === 0 && Math.abs(turn.delta) >= INFERRED_ROUNDING_MIN_TURN) {
+        roundings.set(i, { mark: null });
+      }
+    });
+    return roundings;
+  }
 
+  // Closest mark to each turn, measured over the turn's own path
+  const near = turns.map((turn, i) => {
+    if (crossings[i].length === 0 && Math.abs(turn.delta) < MIN_COURSE_CHANGE) return null;
+    let best: { mark: CourseMark; distance: number } | null = null;
+    for (const mark of marks) {
+      for (let k = Math.max(0, turn.from - 1); k <= Math.min(samples.length - 1, turn.to + 1); k++) {
+        const d = haversine(samples[k], mark);
+        if (d <= MARK_RADIUS && (!best || d < best.distance)) best = { mark, distance: d };
+      }
+    }
+    return best;
+  });
+
+  // Group consecutive turns at the same mark into one pass; the closest turn is the rounding
+  let i = 0;
+  while (i < turns.length) {
+    const here = near[i];
+    if (!here) {
+      i++;
+      continue;
+    }
+    let closest = i;
+    let j = i + 1;
+    while (j < turns.length && near[j]?.mark === here.mark && turns[j].t - turns[j - 1].t <= MARK_PASS_S * 1000) {
+      if (near[j]!.distance < near[closest]!.distance) closest = j;
+      j++;
+    }
+    roundings.set(closest, { mark: here.mark });
+    i = j;
+  }
+  return roundings;
+}
+
+function roundingManoeuvre(turn: Turn, crossings: Crossing[], rounding: { mark: CourseMark | null }): Manoeuvre {
+  return {
+    type: "rounding",
+    timestamp: turn.t,
+    lat: turn.lat,
+    lon: turn.lon,
+    headingBefore: round1(norm(turn.before)),
+    headingAfter: round1(norm(turn.after)),
+    turnAngle: round1(turn.delta),
+    speedBefore: round2(turn.speedBefore),
+    speedAfter: round2(turn.speedAfter),
+    ...(rounding.mark ? { markName: rounding.mark.name } : { inferred: true }),
+    ...(crossings.length === 1 ? { via: crossings[0].type } : {}),
+  };
+}
+
+/** The tacks, gybes or penalty turn in one turn; none if it crossed neither line. */
+function turnManoeuvres(turn: Turn, crossings: Crossing[], samples: Sample[]): Manoeuvre[] {
+  const manoeuvres: Manoeuvre[] = [];
+  if (crossings.length === 0) return manoeuvres; // a course change on the same tack
+
+  const types = new Set(crossings.map((c) => c.type));
+  const oneWay = crossings.every((c) => c.direction === crossings[0].direction);
+  if (crossings.length === 1 || (types.size === 2 && oneWay && Math.abs(turn.delta) >= PENALTY_MIN_TURN)) {
+    // One manoeuvre for the whole turn, at its corner
     manoeuvres.push({
-      type,
+      type: crossings.length === 1 ? crossings[0].type : "penalty",
       timestamp: turn.t,
       lat: turn.lat,
       lon: turn.lon,
@@ -477,8 +637,72 @@ function classifyTurns(turns: Turn[], wind: WindSample[], overallWind: number): 
       speedBefore: round2(turn.speedBefore),
       speedAfter: round2(turn.speedAfter),
     });
+    return manoeuvres;
   }
+
+  // Several manoeuvres in quick succession: place each where the line was crossed
+  crossings.forEach((c, n) => {
+    const s = samples[c.at];
+    manoeuvres.push({
+      type: c.type,
+      timestamp: s.t,
+      lat: s.lat,
+      lon: s.lon,
+      headingBefore: round1(norm(n === 0 ? turn.before : samples[Math.max(turn.from, c.at - 1)].heading)),
+      headingAfter: round1(norm(n === crossings.length - 1 ? turn.after : samples[Math.min(turn.to, c.at + 1)].heading)),
+      speedBefore: round2(n === 0 ? turn.speedBefore : pathSpeed(samples, c.at, -ENTRY_EXIT_SPEED_S)),
+      speedAfter: round2(n === crossings.length - 1 ? turn.speedAfter : pathSpeed(samples, c.at, ENTRY_EXIT_SPEED_S)),
+    });
+  });
   return manoeuvres;
+}
+
+/**
+ * Follow the true wind angle through a turn and record each time it crosses
+ * 0° (bow through the wind: tack) or 180° (stern through the wind: gybe).
+ * The angle is unwrapped, so the 180° lines sit at odd multiples of 180 and
+ * the 0° lines at even ones.
+ */
+function windCrossings(turn: Turn, samples: Sample[], wind: number): Crossing[] {
+  const path: { twa: number; at: number }[] = [];
+  let twa = angleDelta(wind, turn.before);
+  path.push({ twa, at: turn.from });
+  twa += angleDelta(turn.before, samples[turn.from].heading);
+  path.push({ twa, at: turn.from });
+  for (let k = turn.from + 1; k <= turn.to; k++) {
+    twa += angleDelta(samples[k - 1].heading, samples[k].heading);
+    path.push({ twa, at: k });
+  }
+  twa += angleDelta(samples[turn.to].heading, turn.after);
+  path.push({ twa, at: turn.to });
+
+  // Which 180°-wide band the angle is in, only changing once it's clearly inside the next one
+  const band = (x: number) => Math.floor(x / 180);
+  const settled = (x: number) => {
+    const into = x - band(x) * 180;
+    return into >= CROSSING_MARGIN && into <= 180 - CROSSING_MARGIN;
+  };
+  const crossings: Crossing[] = [];
+  let current = band(path[0].twa);
+  let lastAt = path[0].at;
+  for (const p of path) {
+    const b = band(p.twa);
+    if (b !== current && settled(p.twa)) {
+      const step = b > current ? 1 : -1;
+      for (let line = current; line !== b; line += step) {
+        const boundary = step > 0 ? line + 1 : line; // the line crossed, in multiples of 180
+        crossings.push({
+          type: boundary % 2 === 0 ? "tack" : "gybe",
+          // the crossing happened between the last settled sample and this one
+          at: Math.round((lastAt + p.at) / 2),
+          direction: step,
+        });
+      }
+      current = b;
+    }
+    if (settled(p.twa)) lastAt = p.at;
+  }
+  return crossings;
 }
 
 function axialDistance(axis: number, angle: number): number {

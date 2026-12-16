@@ -66,3 +66,6 @@ const prisma = (globalForPrisma.prisma ||
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 export default prisma;
+
+// Prisma namespace, e.g. Prisma.DbNull to clear an optional JSON column
+export { Prisma };

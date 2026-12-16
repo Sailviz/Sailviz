@@ -262,7 +262,9 @@ export const WindSampleSchema = z.object({
 export type WindSample = z.infer<typeof WindSampleSchema>;
 
 export const ManoeuvreSchema = z.object({
-  type: z.enum(["tack", "gybe", "penalty"]), // penalty: a full circle (bow and stern both through the wind)
+  // penalty: a full circle (bow and stern both through the wind)
+  // rounding: a turn at a course mark, or (when the race has no marks) a big course change that crosses neither the wind nor dead downwind
+  type: z.enum(["tack", "gybe", "penalty", "rounding"]),
   timestamp: z.number(),
   lat: z.number(),
   lon: z.number(),
@@ -271,15 +273,51 @@ export const ManoeuvreSchema = z.object({
   turnAngle: z.number().optional(), // signed degrees actually turned, + = to starboard; can exceed 180
   speedBefore: z.number(), // m/s, just before the boat starts turning
   speedAfter: z.number(), // m/s, just after it finishes turning
+  markName: z.string().optional(), // rounding: the course mark rounded, when the race has marks
+  via: z.enum(["tack", "gybe"]).optional(), // rounding: the boat tacked or gybed round the mark
+  inferred: z.boolean().optional(), // rounding: guessed from the track alone, no mark data
 });
 export type Manoeuvre = z.infer<typeof ManoeuvreSchema>;
+
+/** A lap found in an activity's GPS track (not a race result lap). */
+export const ActivityLapSchema = z.object({
+  race: z.number(), // 1-based; a long break between laps starts a new race
+  number: z.number(), // 1-based within the race
+  start: z.number(), // ms
+  end: z.number(), // ms
+  duration: z.number(), // ms
+  distance: z.number(), // metres sailed
+  avgSpeed: z.number(), // m/s
+  tacks: z.number(),
+  gybes: z.number(),
+});
+export type ActivityLap = z.infer<typeof ActivityLapSchema>;
+
+/** A course mark for an activity: from the race, placed by the user, or inferred from the track. */
+export const ActivityMarkSchema = z.object({
+  name: z.string(),
+  lat: z.number(),
+  lon: z.number(),
+});
+export type ActivityMark = z.infer<typeof ActivityMarkSchema>;
+
+export const LapAnalysisSchema = z.object({
+  // How lap boundaries were found: start/finish line, first course mark, a mark inferred from the track, or not at all
+  method: z.enum(["startLine", "courseMark", "inferredMark", "none"]),
+  mark: z.object({ name: z.string().nullable(), lat: z.number(), lon: z.number() }).nullable(),
+  laps: z.array(ActivityLapSchema),
+  // Course marks used, in course order (laps are timed at the first), and where they came from
+  marks: z.array(ActivityMarkSchema).optional(),
+  marksSource: z.enum(["race", "user", "inferred", "none"]).optional(),
+});
+export type LapAnalysis = z.infer<typeof LapAnalysisSchema>;
 
 export const ActivityAnalysisSchema = z.object({
   id: z.string(),
   distance: z.number(),
   maxSpeed: z.number(),
   segments: z.any(),
-  laps: z.any(),
+  laps: z.any(), // LapAnalysis (older analyses: {})
   windDirection: z.number().nullable().optional(),
   // Stored as JSON columns; shapes are WindSample[] and Manoeuvre[]
   wind: z.any().optional(),
@@ -307,6 +345,8 @@ export const ActivitySchema = z.object({
   likes: ActivityLikeSchema.array(),
   title: z.string(),
   description: z.string(),
+  // Marks the user placed or adjusted (JSON, ActivityMark[]); null = use the race's or inferred marks
+  courseMarks: z.any().optional(),
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 

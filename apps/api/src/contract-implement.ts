@@ -108,6 +108,7 @@ import {
 } from "./routes/flag";
 import {
   activity_analyse,
+  activity_setMarks,
   activity_create,
   activity_createUploadUrl,
   activity_find,
@@ -277,6 +278,7 @@ export const mainRouter = os.router({
     saveMetadata: activity_saveMetadata,
     find: activity_find,
     analyse: activity_analyse,
+    setMarks: activity_setMarks,
     positions: activity_positions,
     linkToResult: activity_linkToResult,
     getURL: activity_getURL,

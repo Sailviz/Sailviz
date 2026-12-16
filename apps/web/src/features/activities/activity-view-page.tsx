@@ -9,9 +9,11 @@ import { Button } from '@components/ui/button'
 import { Upload } from 'lucide-react'
 import { Input } from '@components/ui/input'
 import { useUploadGPXFile } from './upload'
-import type { ChangeEvent } from 'react'
+import { useState, type ChangeEvent } from 'react'
 import { useLoaderData } from '@tanstack/react-router'
 import type { Session } from '@lib/session'
+import { lapsOf } from '@lib/activityLaps'
+import { LapTable } from './LapTable'
 
 const ActivityViewPage = ({ activityId }: { activityId: string }) => {
     const session: Session = useLoaderData({ from: `__root__` })
@@ -22,6 +24,9 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
     const analyseActivityMutation = useMutation(orpcClient.activity.analyse.mutationOptions())
 
     const { uploadGPXFile } = useUploadGPXFile()
+    const [selectedLap, setSelectedLap] = useState<string | null>(null)
+    const [analyseError, setAnalyseError] = useState<string | null>(null)
+    const lapAnalysis = lapsOf(activity?.activityAnalysis)
 
     const updateActivity = async ({ title, description }: { title: string; description: string }) => {
         await updateActivityMutation.mutateAsync({
@@ -51,8 +56,17 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
         await queryClient.invalidateQueries({ queryKey: orpcClient.user.activities.all.key() })
     }
 
+    // The API waits for the worker to finish, so the new analysis can be loaded straight after
     const analyseActivity = async () => {
-        await analyseActivityMutation.mutateAsync({ activityId: activity.id })
+        setAnalyseError(null)
+        try {
+            const { ok } = await analyseActivityMutation.mutateAsync({ activityId: activity.id })
+            if (!ok) setAnalyseError('Recalculating failed or took too long. Try again in a moment.')
+        } catch {
+            setAnalyseError('Recalculating failed. Try again in a moment.')
+        }
+        setSelectedLap(null)
+        await queryClient.invalidateQueries({ queryKey: orpcClient.activity.find.key({ input: { activityId } }) })
     }
 
     const UploadGPX = () => {
@@ -93,11 +107,26 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
                 </div>
                 <UploadGPX />
                 <Separator />
-                <ActivityMap raceId={null} windowHeight={600} activityId={activityId} />
+                <ActivityMap
+                    raceId={null}
+                    windowHeight={600}
+                    activityId={activityId}
+                    selectedLap={selectedLap}
+                    canEditMarks={!!activity && activity.user?.id === session?.user?.id}
+                />
             </div>
-            <Button onClick={analyseActivity}>Re-Calculate Stats</Button>
+            <Button onClick={analyseActivity} disabled={analyseActivityMutation.isPending}>
+                {analyseActivityMutation.isPending ? 'Recalculating…' : 'Re-Calculate Stats'}
+            </Button>
+            {analyseError && <div className='text-sm text-destructive'>{analyseError}</div>}
             <div>Distance: {activity?.activityAnalysis ? (activity.activityAnalysis.distance / 1852).toFixed(1) + ' NM' : 'unknown'}</div>
             <div>Max Speed: {activity?.activityAnalysis ? (activity.activityAnalysis.maxSpeed * 1.94384449).toFixed(1) + ' Kn' : 'unknown'}</div>
+            {lapAnalysis && lapAnalysis.laps.length > 0 && (
+                <div className='mt-4'>
+                    <h3 className='mb-2 text-lg font-semibold'>Laps</h3>
+                    <LapTable lapAnalysis={lapAnalysis} selectedLap={selectedLap} onSelectLap={setSelectedLap} />
+                </div>
+            )}
         </PageContainer>
     )
 }

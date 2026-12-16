@@ -3,9 +3,11 @@ import { orpcClient } from '@lib/orpc'
 import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import { Icon, type LatLngExpression } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import L from 'leaflet'
 import * as Types from '@sailviz/types'
+import { lapColor, lapKey, lapsOf } from '@lib/activityLaps'
+import { CourseMarksLayer, CourseMarksToolbar } from './CourseMarks'
 
 type TailLength = 'full' | number
 
@@ -26,7 +28,28 @@ const MS_TO_KNOTS = 1.943844
 const MANOEUVRE_STYLE: Record<Types.Manoeuvre['type'], { label: string; color: string }> = {
     tack: { label: 'Tack', color: '#f59e0b' },
     gybe: { label: 'Gybe', color: '#0ea5e9' },
-    penalty: { label: 'Penalty turn', color: '#dc2626' }
+    penalty: { label: 'Penalty turn', color: '#dc2626' },
+    rounding: { label: 'Mark rounding', color: '#16a34a' }
+}
+
+/** Hover label, e.g. "Tack 88°" or "Mark rounding: Windward (gybe) 104°". */
+function manoeuvreLabel(m: Types.Manoeuvre): string {
+    let label = MANOEUVRE_STYLE[m.type].label
+    if (m.type === 'rounding') {
+        if (m.markName) label += `: ${m.markName}`
+        if (m.via) label += ` (${m.via})`
+    }
+    if (m.turnAngle !== undefined) label += ` ${Math.abs(Math.round(m.turnAngle))}°`
+    return label
+}
+
+/** Zooms the map to a lap when one is selected. */
+function FitToLap({ positions }: { positions: [number, number][] | null }) {
+    const map = useMap()
+    useEffect(() => {
+        if (positions && positions.length > 1) map.fitBounds(L.latLngBounds(positions), { padding: [40, 40] })
+    }, [positions, map])
+    return null
 }
 
 /** Signed shortest difference b - a in degrees, -180..180. */
@@ -48,7 +71,21 @@ function windAt(wind: Types.WindSample[], t: number, fallback: number): number {
     return wind[wind.length - 1].direction
 }
 
-export default function ActivityMap({ raceId, windowHeight, activityId }: { raceId: string | null; windowHeight: number; activityId: string }) {
+export default function ActivityMap({
+    raceId,
+    windowHeight,
+    activityId,
+    selectedLap = null,
+    canEditMarks = false
+}: {
+    raceId: string | null
+    windowHeight: number
+    activityId: string
+    /** lapKey of a lap to highlight, zoom to and move playback to. */
+    selectedLap?: string | null
+    /** Whether the viewer may move, add and remove course marks (the activity's owner). */
+    canEditMarks?: boolean
+}) {
     const ZOOM_LEVEL = 9
 
     const race = useQuery({ ...orpcClient.race.find.queryOptions({ input: { raceId: raceId! } }), enabled: !!raceId }).data
@@ -211,6 +248,55 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
     const windSeries = (analysis?.wind ?? []) as Types.WindSample[]
     const manoeuvres = (analysis?.manoeuvres ?? []) as Types.Manoeuvre[]
 
+    const lapAnalysis = lapsOf(analysis)
+    const laps = lapAnalysis?.laps ?? []
+
+    // Course marks: shown on the map, and editable unless they're the race's official course
+    const marks = lapAnalysis?.marks ?? []
+    const marksSource = lapAnalysis?.marksSource ?? 'none'
+    const marksEditable = canEditMarks && marksSource !== 'race'
+    const [editingMarks, setEditingMarks] = useState<Types.ActivityMark[] | null>(null)
+    const [marksError, setMarksError] = useState<string | null>(null)
+    const queryClient = useQueryClient()
+    const setMarksMutation = useMutation(orpcClient.activity.setMarks.mutationOptions())
+
+    // Saving re-runs the analysis with these marks (null: back to inferred), then reloads it
+    const saveMarks = async (newMarks: Types.ActivityMark[] | null) => {
+        setMarksError(null)
+        setEditingMarks(null)
+        try {
+            const named = newMarks?.map((m, i) => ({ ...m, name: `Mark ${i + 1}` })) ?? null
+            const { ok } = await setMarksMutation.mutateAsync({ activityId, marks: named && named.length > 0 ? named : null })
+            if (!ok) setMarksError('Marks saved, but recalculating failed or took too long. Try Re-Calculate Stats.')
+        } catch {
+            setMarksError('Saving the marks failed.')
+        }
+        await queryClient.invalidateQueries({ queryKey: orpcClient.activity.find.key({ input: { activityId } }) })
+    }
+
+    // Track points of each lap, for drawing it in its own colour
+    const lapSegments = useMemo(() => {
+        if (!track) return []
+        return laps.map((lap, i) => ({
+            key: lapKey(lap),
+            color: lapColor(i),
+            positions: track.filter(p => p.timestamp >= lap.start && p.timestamp <= lap.end).map(p => [p.lat, p.lon] as [number, number])
+        }))
+    }, [track, laps])
+
+    // Selecting a lap moves playback to its start
+    useEffect(() => {
+        if (!selectedLap || !track) return
+        const lap = laps.find(l => lapKey(l) === selectedLap)
+        if (!lap) return
+        const index = track.findIndex(p => p.timestamp >= lap.start)
+        if (index < 0) return
+        setIsPlaying(false)
+        setScrubIndex(index)
+        setCurrentPosition([track[index].lat, track[index].lon])
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedLap, track])
+
     const currentTime = track && currentPosition ? track[Math.min(scrubIndex, track.length - 1)]?.timestamp : null
     const currentWind = overallWind === null ? null : windAt(windSeries, currentTime ?? windSeries[0]?.timestamp ?? 0, overallWind)
 
@@ -311,6 +397,18 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
         // wrapper ensures positioned button sits above the map and can be full-screened
         <div ref={wrapperRef} style={{ position: 'relative', height: windowHeight, width: '100%', zIndex: 2 }}>
             <FullscreenButton wrapper={wrapperRef} />
+            {marksEditable && (
+                <CourseMarksToolbar
+                    editing={editingMarks !== null}
+                    source={marksSource}
+                    saving={setMarksMutation.isPending}
+                    error={marksError}
+                    onEdit={() => setEditingMarks(marks.map(m => ({ ...m })))}
+                    onCancel={() => setEditingMarks(null)}
+                    onSave={() => editingMarks && saveMarks(editingMarks)}
+                    onReset={() => saveMarks(null)}
+                />
+            )}
             {currentWind !== null && (
                 <div
                     title={`Wind from ${Math.round(currentWind)}°, estimated from the track. The arrow shows which way it is blowing.`}
@@ -345,14 +443,40 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
                         const points: [number, number][] = track.map(pos => [pos.lat, pos.lon])
                         // With a tail selected and playback underway, keep the full track as a faint ghost for context
                         const ghost = tailLength !== 'full' && !!currentPosition
+                        // With laps, the track outside them is drawn faintly and each lap in its own colour on top
+                        const showLaps = !ghost && lapSegments.length > 0
                         return (
-                            <Polyline
-                                key={`${activityData.id}-${ghost ? 'ghost' : 'full'}`}
-                                positions={points}
-                                pathOptions={ghost ? { color: TRACK_COLOR, weight: 2, opacity: 0.15 } : { color: TRACK_COLOR, weight: 4 }}
-                            />
+                            <>
+                                <Polyline
+                                    key={`${activityData.id}-${ghost ? 'ghost' : showLaps ? 'base' : 'full'}`}
+                                    positions={points}
+                                    pathOptions={
+                                        ghost
+                                            ? { color: TRACK_COLOR, weight: 2, opacity: 0.15 }
+                                            : showLaps
+                                              ? { color: TRACK_COLOR, weight: 2, opacity: 0.3 }
+                                              : { color: TRACK_COLOR, weight: 4 }
+                                    }
+                                />
+                                {showLaps &&
+                                    lapSegments.map(seg => {
+                                        const selected = seg.key === selectedLap
+                                        const dimmed = selectedLap !== null && !selected
+                                        return (
+                                            <Polyline
+                                                key={`lap-${seg.key}-${selected ? 's' : dimmed ? 'd' : 'n'}`}
+                                                positions={seg.positions}
+                                                pathOptions={{ color: seg.color, weight: selected ? 6 : 4, opacity: dimmed ? 0.2 : 0.9 }}
+                                            />
+                                        )
+                                    })}
+                            </>
                         )
                     })()}
+                {/* The race's own marks are drawn with the course below when a race is given */}
+                {!(marksSource === 'race' && raceId) && (
+                    <CourseMarksLayer marks={marks} source={marksSource} editing={editingMarks} onChange={setEditingMarks} />
+                )}
                 {tailSegments.map((seg, i) => (
                     <Polyline key={`tail-${i}`} positions={seg.positions} pathOptions={{ color: TRACK_COLOR, weight: 4, opacity: seg.opacity, lineCap: 'butt' }} />
                 ))}
@@ -360,12 +484,11 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
                     <CircleMarker
                         key={`man-${m.timestamp}`}
                         center={[m.lat, m.lon]}
-                        radius={5}
+                        radius={m.type === 'rounding' ? 7 : 5}
                         pathOptions={{ color: 'white', weight: 1.5, fillColor: MANOEUVRE_STYLE[m.type].color, fillOpacity: 1 }}
                     >
                         <Tooltip direction='top'>
-                            {MANOEUVRE_STYLE[m.type].label}
-                            {m.turnAngle !== undefined && ` ${Math.abs(Math.round(m.turnAngle))}°`} · {(m.speedBefore * MS_TO_KNOTS).toFixed(1)} →{' '}
+                            {manoeuvreLabel(m)} · {(m.speedBefore * MS_TO_KNOTS).toFixed(1)} →{' '}
                             {(m.speedAfter * MS_TO_KNOTS).toFixed(1)} kn
                         </Tooltip>
                     </CircleMarker>
@@ -448,6 +571,7 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
                     </>
                 )}
                 <FitBounds buoys={race?.courseBuoys?.map(m => m.buoy)} track={activityData.position} />
+                <FitToLap positions={lapSegments.find(seg => seg.key === selectedLap)?.positions ?? null} />
             </MapContainer>
             <div className='controls-container' style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '10px' }}>
                 <button onClick={() => setIsPlaying(!isPlaying)} className='control-button play-pause' style={{ fontSize: '1.5rem', padding: '10px' }}>

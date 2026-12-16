@@ -310,6 +310,7 @@ model Activity {
   title            String            @default("")
   description      String            @default("")
   likes            ActivityLike[]
+  courseMarks      Json? // marks the user placed or adjusted: [{ name, lat, lon }] in course order; null = race's or inferred marks
 }
 
 model ActivityLike {

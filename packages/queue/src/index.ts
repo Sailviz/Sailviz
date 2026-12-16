@@ -1,3 +1,3 @@
 export * from "./redis.js";
-export { analysisQueue } from "./analysisQueue.js";
+export { analysisQueue, getAnalysisQueueEvents } from "./analysisQueue.js";
 export { redis } from "./redis.js";

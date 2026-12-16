@@ -99,7 +99,11 @@ export async function analyseActivity(activityId: string) {
 
   // Compute analysis (VMG, tacks, gybes, segments, stats)
   console.log(`[analysis] Computing analysis…`);
-  const analysis = computeAnalysis(track, courseBuoys);
+  // Marks the user placed or adjusted for this activity, if any
+  const userMarks = Array.isArray(activity.courseMarks)
+    ? (activity.courseMarks as unknown as Types.ActivityMark[])
+    : null;
+  const analysis = computeAnalysis(track, courseBuoys, userMarks);
   console.log(`[analysis] Analysis result:`, analysis);
 
   // Save ActivityAnalysis to DB

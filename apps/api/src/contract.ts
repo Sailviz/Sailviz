@@ -434,6 +434,15 @@ export const ORPCcontract = {
     analyse: oc
       .input(z.object({ activityId: z.string() }))
       .output(z.object({ ok: z.boolean() })),
+    // Save marks the user placed or adjusted (null clears them, back to the race's or inferred marks), then re-analyse
+    setMarks: oc
+      .input(
+        z.object({
+          activityId: z.string(),
+          marks: z.array(Types.ActivityMarkSchema).nullable(),
+        }),
+      )
+      .output(z.object({ ok: z.boolean() })),
     positions: oc
       .input(
         z.object({
