@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { orpcClient } from '@lib/orpc'
 import { Circle, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import { Icon, type LatLngExpression } from 'leaflet'
@@ -6,6 +6,15 @@ import 'leaflet/dist/leaflet.css'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import L from 'leaflet'
 import * as Types from '@sailviz/types'
+
+type TailLength = 'full' | number
+
+// Tail length options in metres; 'full' shows the whole track
+const TAIL_OPTIONS: TailLength[] = ['full', 100, 200, 500]
+const TRACK_COLOR = '#FF00FF'
+const BOAT_WIDTH = 14
+const BOAT_LENGTH = 34
+const MIN_HEADING_DISTANCE = 3 // metres
 
 export default function ActivityMap({ raceId, windowHeight, activityId }: { raceId: string | null; windowHeight: number; activityId: string }) {
     const ZOOM_LEVEL = 9
@@ -20,6 +29,7 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
     const [playbackSpeed, setPlaybackSpeed] = useState(1) // Playback speed multiplier
     const [scrubIndex, setScrubIndex] = useState(0) // Current index for scrubbing
     const [boundsSet, setBoundsSet] = useState(false) // Track if bounds have been set
+    const [tailLength, setTailLength] = useState<TailLength>('full') // Length of the trailing track behind the boat
 
     async function fetchActivityPositions(activity: Types.Activity): Promise<Types.Activity> {
         console.log(activity)
@@ -142,6 +152,65 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
 
     const markerIcon = new Icon({ iconUrl: '/marker-icon.png', iconSize: [25, 41], iconAnchor: [13, 41] })
 
+    const track = activityData.position ?? null
+
+    // Heading at the current index, measured from a point at least a few metres back to avoid GPS jitter
+    const boatHeading = useMemo(() => {
+        if (!track || track.length < 2 || !currentPosition) return 0
+        const i = Math.min(scrubIndex, track.length - 1)
+        const cur = track[i]
+        for (let j = i - 1; j >= 0; j--) {
+            if (L.latLng(track[j].lat, track[j].lon).distanceTo(L.latLng(cur.lat, cur.lon)) >= MIN_HEADING_DISTANCE) {
+                return bearing(track[j].lat, track[j].lon, cur.lat, cur.lon)
+            }
+        }
+        // At the start of the track, look forward instead
+        for (let j = i + 1; j < track.length; j++) {
+            if (L.latLng(track[j].lat, track[j].lon).distanceTo(L.latLng(cur.lat, cur.lon)) >= MIN_HEADING_DISTANCE) {
+                return bearing(cur.lat, cur.lon, track[j].lat, track[j].lon)
+            }
+        }
+        return 0
+    }, [track, scrubIndex, currentPosition])
+
+    const boatIcon = useMemo(() => {
+        const heading = Math.round(boatHeading)
+        return L.divIcon({
+            html: `<div style="width:${BOAT_WIDTH}px;height:${BOAT_LENGTH}px;transform:rotate(${heading}deg);transform-origin:50% 50%;">
+                <svg width="${BOAT_WIDTH}" height="${BOAT_LENGTH}" viewBox="0 0 20 48" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M10 1 C16 11 18.5 24 17 46 L3 46 C1.5 24 4 11 10 1 Z" fill="rgba(255,255,255,0.85)" stroke="#d00" stroke-width="2" stroke-linejoin="round"/>
+                    <circle cx="10" cy="17" r="1.6" fill="#d00"/>
+                </svg>
+            </div>`,
+            className: '',
+            iconSize: [BOAT_WIDTH, BOAT_LENGTH],
+            iconAnchor: [BOAT_WIDTH / 2, BOAT_LENGTH / 2]
+        })
+    }, [boatHeading])
+
+    // Segments of the trailing tail, each with an opacity that fades with distance behind the boat
+    const tailSegments = useMemo(() => {
+        if (tailLength === 'full' || !track || !currentPosition) return []
+        const segments: { positions: [number, number][]; opacity: number }[] = []
+        let travelled = 0
+        for (let j = Math.min(scrubIndex, track.length - 1); j > 0 && travelled < tailLength; j--) {
+            const a = track[j]
+            const b = track[j - 1]
+            const d = L.latLng(a.lat, a.lon).distanceTo(L.latLng(b.lat, b.lon))
+            const end = travelled + d
+            let to: [number, number] = [b.lat, b.lon]
+            if (end > tailLength && d > 0) {
+                // Trim the last segment so the tail ends exactly at tailLength
+                const f = (tailLength - travelled) / d
+                to = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f]
+            }
+            const mid = (travelled + Math.min(end, tailLength)) / 2
+            segments.push({ positions: [[a.lat, a.lon], to], opacity: Math.max(0, 1 - mid / tailLength) })
+            travelled = end
+        }
+        return segments
+    }, [tailLength, track, scrubIndex, currentPosition])
+
     useEffect(() => {
         let interval: NodeJS.Timeout
         if (isPlaying && activityData.position) {
@@ -189,18 +258,23 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                     url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
                 />
-                {activityData.position &&
+                {track &&
                     (() => {
-                        const points: any[] = activityData.position.map((pos: any) => [pos.lat, pos.lon]) || []
-                        return <Polyline key={activityData.id} positions={points} pathOptions={{ color: '#FF00FF', weight: 4 }} />
+                        const points: [number, number][] = track.map(pos => [pos.lat, pos.lon])
+                        // With a tail selected and playback underway, keep the full track as a faint ghost for context
+                        const ghost = tailLength !== 'full' && !!currentPosition
+                        return (
+                            <Polyline
+                                key={`${activityData.id}-${ghost ? 'ghost' : 'full'}`}
+                                positions={points}
+                                pathOptions={ghost ? { color: TRACK_COLOR, weight: 2, opacity: 0.15 } : { color: TRACK_COLOR, weight: 4 }}
+                            />
+                        )
                     })()}
-                {currentPosition && (
-                    <Circle
-                        center={currentPosition}
-                        radius={5} // Small circle radius
-                        pathOptions={{ color: 'red', fillColor: 'red', fillOpacity: 1 }}
-                    />
-                )}
+                {tailSegments.map((seg, i) => (
+                    <Polyline key={`tail-${i}`} positions={seg.positions} pathOptions={{ color: TRACK_COLOR, weight: 4, opacity: seg.opacity, lineCap: 'butt' }} />
+                ))}
+                {currentPosition && <Marker position={currentPosition} icon={boatIcon} interactive={false} zIndexOffset={1000} />}
                 {race?.courseBuoys?.flatMap(waypoint => {
                     if (!waypoint.buoy.isStartLine) {
                         return (
@@ -295,6 +369,21 @@ export default function ActivityMap({ raceId, windowHeight, activityId }: { race
                 <button onClick={togglePlaybackSpeed} className='control-button speed-toggle' style={{ fontSize: '1.5rem', padding: '10px' }}>
                     {playbackSpeed}x
                 </button>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 10 }}>
+                    Tail
+                    <select
+                        value={String(tailLength)}
+                        onChange={e => setTailLength(e.target.value === 'full' ? 'full' : Number(e.target.value))}
+                        className='control-select'
+                        style={{ padding: '6px', fontSize: '1rem' }}
+                    >
+                        {TAIL_OPTIONS.map(opt => (
+                            <option key={String(opt)} value={String(opt)}>
+                                {opt === 'full' ? 'Full track' : `${opt} m`}
+                            </option>
+                        ))}
+                    </select>
+                </label>
             </div>
         </div>
     )
