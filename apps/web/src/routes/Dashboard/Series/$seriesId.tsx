@@ -27,8 +27,6 @@ function Page() {
 
     const FleetSettingsCreation = useMutation(orpcClient.fleet.settings.create.mutationOptions())
     const createRaceMutation = useMutation(orpcClient.race.create.mutationOptions())
-    const createEventMutation = useMutation(orpcClient.trackable.event.create.mutationOptions())
-    const updateRaceMutation = useMutation(orpcClient.race.update.mutationOptions())
     const queryClient = useQueryClient()
 
     const stripeFetchQuery = useMutation(orpcClient.stripe.org.mutationOptions())
@@ -62,16 +60,7 @@ function Page() {
     }
 
     const createRace = async () => {
-        const race = await createRaceMutation.mutateAsync({ seriesId })
-        if (org?.orgData?.trackableEnabled) {
-            // The race goes ahead without tracking if Trackable can't be reached.
-            try {
-                const event = await createEventMutation.mutateAsync({ name: race.series?.name + ' - ' + race.number.toString() })
-                await updateRaceMutation.mutateAsync({ ...race, trackableEventId: event.id })
-            } catch (error) {
-                alert(`Race added, but it won't be tracked: ${error instanceof Error ? error.message : 'unknown error'}`)
-            }
-        }
+        await createRaceMutation.mutateAsync({ seriesId })
         await queryClient.invalidateQueries({
             queryKey: orpcClient.series.find.key({ type: 'query', input: { seriesId: seriesId } })
         })

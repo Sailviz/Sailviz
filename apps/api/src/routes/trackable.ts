@@ -1,6 +1,19 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { adminOnly, authed, requireOrg, requireOrgOwner } from "../orpc";
+import {
+  adminOnly,
+  assertOrgOwns,
+  authed,
+  requireOrg,
+  requireOrgOwner,
+  type AuthInfo,
+} from "../orpc";
+import { findRaceAccess } from "../raceAccess";
+import {
+  createRaceEvent,
+  startRaceEvent,
+  stopRaceEvent,
+} from "../raceTracking";
 import {
   isKeyRejected,
   trackableClient,
@@ -112,6 +125,15 @@ export const trackable_connection_remove =
     await prisma.trackableConnection.deleteMany({ where: { orgId } });
   });
 
+export const trackable_setWaitToStart = authed.trackable.setWaitToStart.handler(
+  async ({ input, context }) => {
+    await prisma.orgData.update({
+      where: { organizationId: requireOrgOwner(context.auth) },
+      data: { trackableWaitToStart: input.wait },
+    });
+  },
+);
+
 export const trackable_setEnabled = adminOnly.trackable.setEnabled.handler(
   async ({ input }) => {
     const { count } = await prisma.orgData.updateMany({
@@ -153,10 +175,36 @@ export const trackable_participant_positions =
 
 // EVENTS
 
+// Any member of the club can run its races. Practice races aren't tracked.
+async function findOwnRace(auth: AuthInfo, raceId: string) {
+  const race = await findRaceAccess(raceId);
+  assertOrgOwns(auth, race?.series.orgId, "Race");
+  return race!;
+}
+
 export const trackable_event_create = authed.trackable.event.create.handler(
   async ({ input, context }) => {
-    const trackable = await trackableFor(requireOrg(context.auth));
-    return trackable.event.create(input);
+    const race = await findOwnRace(context.auth, input.raceId);
+    if (race.fleets.some((fleet) => fleet.startTime !== 0)) {
+      throw new ORPCError("CONFLICT", {
+        message: "This race has already started",
+      });
+    }
+    await createRaceEvent(input.raceId);
+  },
+);
+
+export const trackable_event_start = authed.trackable.event.start.handler(
+  async ({ input, context }) => {
+    await findOwnRace(context.auth, input.raceId);
+    return startRaceEvent(input.raceId);
+  },
+);
+
+export const trackable_event_stop = authed.trackable.event.stop.handler(
+  async ({ input, context }) => {
+    await findOwnRace(context.auth, input.raceId);
+    return { stopError: await stopRaceEvent(input.raceId) };
   },
 );
 

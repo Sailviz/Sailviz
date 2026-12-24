@@ -106,6 +106,7 @@ export const RaceSchema = z.object({
   fleets: z.array(FleetSchema),
   seriesId: z.string(),
   trackableEventId: z.string().nullable().optional(),
+  abandoned: z.boolean(),
   series: z.lazy(() => SeriesSchema.optional()),
   courseBuoys: z.array(courseBuoySchema).optional(),
 });
@@ -161,6 +162,7 @@ export const OrgDataSchema = z.object({
   subscriptionStatus: z.string().nullable(),
   defaultPursuitLength: z.number(),
   trackableEnabled: z.boolean(),
+  trackableWaitToStart: z.boolean(),
   organizationId: z.string(),
   duties: z.array(DutySchema).optional(),
   defaultClassFlag: flagSchema,

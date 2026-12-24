@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { ORPCError } from "@orpc/server";
 import { assertOrgOwns, authed, base, type AuthInfo } from "../orpc";
 import { assertCanRunRace, findRaceAccess, isDemoSeries } from "../raceAccess";
+import { createEventForNewRace, stopRaceEvent } from "../raceTracking";
 import * as Types from "@sailviz/types";
 
 export async function findTodaysRace(orgId: string) {
@@ -304,7 +305,6 @@ export const updateRace = authed.race.update.handler(
         Time: input.Time,
         Type: input.Type,
         sequenceStartTime: input.sequenceStartTime,
-        trackableEventId: input.trackableEventId,
       },
       include: {
         series: {
@@ -337,6 +337,9 @@ export const race_delete = authed.race.delete.handler(
   async ({ input, context }) => {
     const race = await findRaceAccess(input.id);
     assertOrgOwns(context.auth, race?.series.orgId, "Race");
+    // Otherwise its event would run on, holding its trackers, with no race to
+    // stop it from.
+    await stopRaceEvent(input.id);
     const deletedRace = await prisma.race.delete({
       where: { id: input.id },
       include: {
@@ -366,6 +369,19 @@ export const race_delete = authed.race.delete.handler(
   },
 );
 
+// An abandoned race can't be run again: its Trackable event is finished for good.
+export const race_abandon = authed.race.abandon.handler(
+  async ({ input, context }) => {
+    const race = await findRaceAccess(input.id);
+    assertOrgOwns(context.auth, race?.series.orgId, "Race");
+    await prisma.race.update({
+      where: { id: input.id },
+      data: { abandoned: true },
+    });
+    return { stopError: await stopRaceEvent(input.id) };
+  },
+);
+
 export const race_today = base.race.today.handler(async ({ input }) => {
   const races = await findTodaysRace(input.orgId);
   return races;
@@ -379,7 +395,8 @@ export const race_create = authed.race.create.handler(
     if (!series) {
       throw new ORPCError("NOT_FOUND", { message: "Series not found" });
     }
-    if (!(await isDemoSeries(series.id))) {
+    const isDemo = await isDemoSeries(series.id);
+    if (!isDemo) {
       assertOrgOwns(context.auth, series.orgId, "Series");
     }
     const club = await prisma.organization.findUnique({
@@ -486,6 +503,8 @@ export const race_create = authed.race.create.handler(
         console.log(newFleet);
       }),
     );
+
+    if (!isDemo) await createEventForNewRace(newRace.id, series.orgId);
 
     const race = await findRace(newRace.id);
     console.log(race);

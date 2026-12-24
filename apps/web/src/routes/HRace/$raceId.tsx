@@ -14,7 +14,10 @@ import BackButton from '@components/layout/backButton'
 import * as Types from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
 import useWebSocket from '@hooks/use-ws'
-import { ws_server, trackable_ws_server } from '@components/URL'
+import { ws_server } from '@components/URL'
+import { useRaceTracking } from '@hooks/use-race-tracking'
+import { useAbandonRace } from '@hooks/use-abandon-race'
+import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
 import { TrackableWarning } from '@components/TrackableWarning'
 import RecallDialog, { RecallType } from '@components/layout/dashboard/RecallModal'
 import { FlagIcon } from 'lucide-react'
@@ -41,8 +44,6 @@ function Page() {
 
     const navigate = useNavigate()
     const { sendMessage } = useWebSocket(ws_server)
-
-    const { sendMessage: sendTrackableMessage } = useWebSocket(trackable_ws_server)
 
     const session: Session = useLoaderData({ from: `__root__` })
 
@@ -112,7 +113,10 @@ function Page() {
 
     const [fleetTime, setFleetTime] = useState<number>(0)
 
-    const startRaceButton = async () => {
+    const tracking = useRaceTracking(race, club)
+    const abandonRace = useAbandonRace(raceId)
+
+    const startSequence = async () => {
         //start the timer
         // fetch('https://' + club.metadata!.clockIP + '/set?startTime=' + (lastStartTime - club.metadata!.clockOffset).toString(), {
         //     signal: controller.signal,
@@ -121,11 +125,6 @@ function Page() {
         //     console.log('clock not connected')
         //     console.log(err)
         // })
-
-        if (race.trackableEventId != undefined) {
-            console.log('Sending Trackable start request')
-            sendTrackableMessage(JSON.stringify({ type: 'startEventRequest', eventId: race.trackableEventId, posRate: 5000, statusRate: 60000 }))
-        }
 
         const sequenceStartTime = new Date().getTime() / 1000 + 15 // add buffer to ensure timer starts correctly
 
@@ -407,10 +406,6 @@ function Page() {
 
         setRaceState(raceStateType.reset)
 
-        if (race.trackableEventId != undefined) {
-            sendTrackableMessage(JSON.stringify({ type: 'stopEventRequest', eventId: race.trackableEventId }))
-        }
-
         //Update database
         race.fleets.forEach(async fleet => {
             fleet.startTime = 0
@@ -512,9 +507,7 @@ function Page() {
             queryKey: orpcClient.fleet.find.key({ type: 'query' })
         })
 
-        if (race.trackableEventId != undefined) {
-            sendTrackableMessage(JSON.stringify({ type: 'stopEventRequest', eventId: race.trackableEventId }))
-        }
+        await tracking.stop()
         navigate({ to: '/dashboard/Race/' + race.id })
     }
 
@@ -715,6 +708,8 @@ function Page() {
         return <PageSkeleton />
     }
 
+    if (race.abandoned) return <RaceAbandoned raceId={raceId} />
+
     return (
         <div className='flex flex-col h-full overflow-hidden'>
             <nav className='py-2.5 border-b-2 flex h-16'>
@@ -766,8 +761,8 @@ function Page() {
                                     switch (raceState) {
                                         case raceStateType.reset:
                                             return (
-                                                <Button onClick={() => startRaceButton()} size='big' variant={'green'}>
-                                                    Start
+                                                <Button onClick={() => tracking.start(startSequence)} disabled={tracking.waiting} size='big' variant={'green'}>
+                                                    {tracking.waiting ? 'Waiting for Trackable' : 'Start'}
                                                 </Button>
                                             )
                                         case raceStateType.running:
@@ -790,9 +785,14 @@ function Page() {
                                             )
                                         case raceStateType.stopped:
                                             return (
-                                                <Button onClick={() => resetRace()} size='big' variant={'blue'}>
-                                                    Reset
-                                                </Button>
+                                                <div className='grid grid-cols-2 gap-2'>
+                                                    <Button onClick={() => resetRace()} size='big' variant={'blue'}>
+                                                        Reset
+                                                    </Button>
+                                                    <Button onClick={abandonRace} size='big' variant={'red'}>
+                                                        Abandon
+                                                    </Button>
+                                                </div>
                                             )
                                         case raceStateType.calculate:
                                             return (
@@ -879,6 +879,8 @@ function Page() {
                     </div>
                 </div>
             </main>
+            {/* last, so it opens on top of the flag window */}
+            {tracking.dialog}
         </div>
     )
 }

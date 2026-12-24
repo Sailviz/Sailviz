@@ -3,6 +3,7 @@ import {
   race_course_add,
   race_course_delete,
   race_course_update,
+  race_abandon,
   race_create,
   race_delete,
   race_find,
@@ -77,10 +78,13 @@ import {
   trackable_device_list,
   trackable_event_create,
   trackable_event_find,
+  trackable_event_start,
+  trackable_event_stop,
   trackable_participant_create,
   trackable_participant_find,
   trackable_participant_positions,
   trackable_setEnabled,
+  trackable_setWaitToStart,
   trackable_status,
 } from "./routes/trackable";
 import { orgData_update } from "./routes/organization";
@@ -153,6 +157,7 @@ export const mainRouter = base.router({
     find: race_find,
     update: updateRace,
     delete: race_delete,
+    abandon: race_abandon,
     create: race_create,
     course: {
       add: race_course_add,
@@ -303,6 +308,7 @@ export const mainRouter = base.router({
       remove: trackable_connection_remove,
     },
     setEnabled: trackable_setEnabled,
+    setWaitToStart: trackable_setWaitToStart,
     participant: {
       create: trackable_participant_create,
       find: trackable_participant_find,
@@ -310,6 +316,8 @@ export const mainRouter = base.router({
     },
     event: {
       create: trackable_event_create,
+      start: trackable_event_start,
+      stop: trackable_event_stop,
       find: trackable_event_find,
     },
     device: {

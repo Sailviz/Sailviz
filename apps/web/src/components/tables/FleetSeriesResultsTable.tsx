@@ -82,6 +82,10 @@ const Result = ({ position, discarded, resultCode, seed }: { position: number; d
 
 const columnHelper = createColumnHelper<SeriesResultsType>()
 
+// The races that count, in order. A race's place in this list is its column in the
+// table, which isn't always its number: abandoned races leave gaps.
+const scoredRaces = (series: SeriesType): RaceType[] => (series.races as RaceType[]).filter(race => !race.abandoned).sort((a, b) => a.number - b.number)
+
 const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: string; fleetSettingsId: string }) => {
     // const { series, seriesIsError, seriesIsValidating } = Fetcher.Series(seriesId)
     const series = useQuery(orpcClient.series.find.queryOptions({ input: { seriesId: seriesId } })).data as SeriesType
@@ -95,9 +99,10 @@ const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: stri
             return
         }
         let tempresults: SeriesResultsType[] = []
+        const races = scoredRaces(series)
         console.log('seriesData', series)
         //collate results from same person.
-        series.races.forEach((race: RaceType) => {
+        races.forEach((race: RaceType, raceIndex: number) => {
             let fleet = race.fleets.find((fleet: FleetType) => fleet.fleetSettings.id == fleetSettingsId)?.results
             if (fleet == undefined) {
                 console.log('fleet is undefined')
@@ -118,13 +123,13 @@ const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: stri
                         SailNumber: result.SailNumber,
                         Total: 0,
                         Net: 0,
-                        racePositions: Array(series.races!.length).fill({ position: 0, discarded: false, resultCode: '' })
+                        racePositions: Array(races.length).fill({ position: 0, discarded: false, resultCode: '' })
                     })
                     index -= 1
                 }
                 //add result to tempresults
                 if (tempresults[index]) {
-                    tempresults[index]!.racePositions.splice(race.number - 1, 1, {
+                    tempresults[index]!.racePositions.splice(raceIndex, 1, {
                         race: race.number,
                         position: result.HandicapPosition == 0 ? result.PursuitPosition : result.HandicapPosition,
                         discarded: false,
@@ -137,7 +142,7 @@ const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: stri
         })
 
         //give duty team their average score if they have raced in the series
-        series.races.forEach((race: RaceType) => {
+        races.forEach((race: RaceType, raceIndex: number) => {
             //loop through duty team on each race.
             Object.entries(race.Duties).map(([_, name]) => {
                 let index = tempresults.findIndex(function (t) {
@@ -154,7 +159,7 @@ const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: stri
                         }
                     })
                     let average = Math.round(total / count)
-                    tempresults[index]!.racePositions.splice(race.number - 1, 1, { race: race.number, position: average, discarded: false, resultCode: '' })
+                    tempresults[index]!.racePositions.splice(raceIndex, 1, { race: race.number, position: average, discarded: false, resultCode: '' })
                 }
             })
         })
@@ -164,7 +169,7 @@ const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: stri
             result.racePositions.forEach((position, j) => {
                 if (position.position == 0 || position.resultCode == 'DNS') {
                     //set to number of series entrants + 1
-                    tempresults[i]!.racePositions[j] = { race: j, position: tempresults.length + 1, discarded: false, resultCode: 'DNS' }
+                    tempresults[i]!.racePositions[j] = { race: races[j]!.number, position: tempresults.length + 1, discarded: false, resultCode: 'DNS' }
                 }
             })
         })
@@ -298,10 +303,9 @@ const FleetSeriesResultsTable = ({ seriesId, fleetSettingsId }: { seriesId: stri
             return
         }
 
-        series.races.sort((a: { number: number }, b: { number: number }) => a.number - b.number)
         var newColumns: any[] = []
         //add column for each race in series
-        series.races.forEach((race: RaceDataType, index: number) => {
+        scoredRaces(series).forEach((race: RaceType, index: number) => {
             const newColumn = columnHelper.accessor(data => data.racePositions[index], {
                 id: 'R' + race.number.toString(),
                 header: () => (

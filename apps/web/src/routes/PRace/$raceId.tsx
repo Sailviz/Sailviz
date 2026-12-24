@@ -12,7 +12,10 @@ import BackButton from '@components/layout/backButton'
 import * as Types from '@sailviz/types'
 import RaceTimer from '@components/layout/race/raceTimer'
 import useWebSocket from '@hooks/use-ws'
-import { trackable_ws_server, ws_server } from '@components/URL'
+import { ws_server } from '@components/URL'
+import { useRaceTracking } from '@hooks/use-race-tracking'
+import { useAbandonRace } from '@hooks/use-abandon-race'
+import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
 import { TrackableWarning } from '@components/TrackableWarning'
 
 enum raceStateType {
@@ -40,8 +43,6 @@ function Page() {
     const navigate = useNavigate()
 
     const { sendMessage } = useWebSocket(ws_server)
-    const { sendMessage: sendTrackableMessage } = useWebSocket(trackable_ws_server)
-
     const [flagStatus, setFlagStatus] = useState<FlagStatusType[]>([])
     const [nextFlagStatus, setNextFlagStatus] = useState<FlagStatusType[]>([])
     const [retireModal, setRetireModal] = useState(false)
@@ -85,7 +86,10 @@ function Page() {
 
     const [raceTime, setRaceTime] = useState<number>(0)
 
-    const startRaceButton = async () => {
+    const tracking = useRaceTracking(race, club)
+    const abandonRace = useAbandonRace(raceId)
+
+    const startSequence = async () => {
         //start the clock
         // fetch('https://' + club.metadata!.clockIP + '/set?startTime=' + (localTime - club.metadata!.clockOffset).toString(), {
         //     signal: controller.signal,
@@ -94,11 +98,6 @@ function Page() {
         //     console.log('clock not connected')
         //     console.log(err)
         // })
-
-        if (race.trackableEventId != undefined) {
-            console.log('Sending Trackable start request')
-            sendTrackableMessage(JSON.stringify({ type: 'startEventRequest', eventId: race.trackableEventId, posRate: 5000, statusRate: 60000 }))
-        }
 
         const sequenceStartTime = new Date().getTime() / 1000 + 15 // add buffer to ensure timer starts correctly
 
@@ -419,6 +418,7 @@ function Page() {
     }
 
     const submitResults = async () => {
+        await tracking.stop()
         navigate({ to: '/dashboard/Race/' + race.id })
     }
 
@@ -518,6 +518,8 @@ function Page() {
         return <PageSkeleton />
     }
 
+    if (race.abandoned) return <RaceAbandoned raceId={raceId} />
+
     return (
         <div className='flex flex-col h-full overflow-hidden'>
             <nav className='py-2.5 border-b-2 flex h-16'>
@@ -574,17 +576,28 @@ function Page() {
                                     case raceStateType.reset:
                                         return (
                                             <p
-                                                onClick={startRaceButton}
+                                                onClick={() => tracking.start(startSequence)}
                                                 className='cursor-pointer text-white bg-green-600 font-medium rounded-lg text-xl px-5 py-2.5 text-center'
                                             >
-                                                Start
+                                                {tracking.waiting ? 'Waiting for Trackable' : 'Start'}
                                             </p>
                                         )
                                     case raceStateType.stopped:
                                         return (
-                                            <p onClick={resetRace} className='cursor-pointer text-white bg-blue-600 font-medium rounded-lg text-xl px-5 py-2.5 text-center'>
-                                                Reset
-                                            </p>
+                                            <div className='flex gap-2'>
+                                                <p
+                                                    onClick={resetRace}
+                                                    className='cursor-pointer text-white bg-blue-600 font-medium rounded-lg text-xl px-5 py-2.5 text-center'
+                                                >
+                                                    Reset
+                                                </p>
+                                                <p
+                                                    onClick={abandonRace}
+                                                    className='cursor-pointer text-white bg-red-600 font-medium rounded-lg text-xl px-5 py-2.5 text-center'
+                                                >
+                                                    Abandon
+                                                </p>
+                                            </div>
                                         )
                                     case raceStateType.calculate:
                                         return (
@@ -668,6 +681,8 @@ function Page() {
                     )}
                 </div>
             </main>
+            {/* last, so it opens on top of the flag window */}
+            {tracking.dialog}
         </div>
     )
 }

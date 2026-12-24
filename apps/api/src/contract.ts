@@ -238,11 +238,15 @@ export const ORPCcontract = {
           Time: z.string().optional(),
           Duties: Types.DutySchema.optional(),
           Type: z.string().optional(),
-          trackableEventId: z.string().nullable().optional(),
         }),
       )
       .output(Types.RaceSchema),
     delete: oc.input(z.object({ id: z.string() })).output(Types.RaceSchema),
+    // Keeps the entries and laps, but the race no longer counts. Also stops its
+    // tracking; stopError says why if that failed.
+    abandon: oc
+      .input(z.object({ id: z.string() }))
+      .output(z.object({ stopError: z.string().nullable() })),
     create: oc
       .input(
         z.object({
@@ -524,6 +528,9 @@ export const ORPCcontract = {
         .output(TrackableConnectionSchema),
       remove: oc,
     },
+    // Whether races wait for tracking before their start sequence begins. Club
+    // owners only.
+    setWaitToStart: oc.input(z.object({ wait: z.boolean() })),
     // Platform admins only.
     setEnabled: oc.input(z.object({ orgId: z.string(), enabled: z.boolean() })),
     participant: {
@@ -555,10 +562,24 @@ export const ORPCcontract = {
         .output(z.array(Trackable.PositionSchema)),
     },
     event: {
-      // Made for the caller's club.
-      create: oc
-        .input(z.object({ name: z.string() }))
-        .output(Trackable.TEventSchema.pick({ id: true })),
+      // For a race that was added while Trackable couldn't be reached.
+      create: oc.input(z.object({ raceId: z.string() })),
+      // Called as the start sequence begins. Doesn't throw when Trackable
+      // refuses, because the race may be going ahead anyway.
+      start: oc.input(z.object({ raceId: z.string() })).output(
+        z.object({
+          // Why tracking didn't start; null if it did.
+          reason: z.string().nullable(),
+          // Earlier races that still hold one of this race's trackers.
+          blockedBy: z.array(
+            z.object({ raceId: z.string(), name: z.string() }),
+          ),
+        }),
+      ),
+      stop: oc
+        .input(z.object({ raceId: z.string() }))
+        // Why tracking couldn't be stopped; null if it isn't running now.
+        .output(z.object({ stopError: z.string().nullable() })),
       // Only what the track viewer needs: anyone logged in can call this.
       find: oc.input(z.object({ eventId: z.string() })).output(
         Trackable.TEventSchema.pick({

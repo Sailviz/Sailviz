@@ -7,6 +7,7 @@ import { type Session } from '@sailviz/auth/client'
 import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
 import { TrackableConnection } from '@components/TrackableConnection'
+import { TrackableStartSetting } from '@components/TrackableStartSetting'
 import BuoyTable from '@components/tables/BuoyTable'
 import CreateBuoyDialog from '@components/layout/dashboard/CreateBuoyModal'
 
@@ -41,6 +42,7 @@ function Page() {
                 <h1 className={title({ color: 'blue' })}>Trackable Settings</h1>
             </div>
             <TrackableConnection />
+            <TrackableStartSetting />
             <BuoyTable />
             <CreateBuoyDialog />
         </div>

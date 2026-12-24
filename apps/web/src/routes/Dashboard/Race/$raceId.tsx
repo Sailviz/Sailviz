@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
 import type { RaceType } from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
+import { RaceEventBanner } from '@components/RaceEventBanner'
 import CourseEntry from '@components/layout/CourseEntry'
 import PageContainer from '@components/layout/page-container'
 
@@ -160,11 +161,13 @@ function Page() {
     }
     return (
         <PageContainer scrollable={false}>
+            <RaceEventBanner race={race} />
             <div className='flex flex-wrap justify-center gap-4 w-full'>
                 <div className='flex flex-wrap px-4 divide-y divide-solid w-full justify-center'>
                     <div className='py-4 md:w-3/5 w-full'>
                         <p className='text-2xl'>{race.Type} Race</p>
                         <p className='text-2xl'>{dayjs(race.Time).format('DD/MM/YYYY HH:mm')}</p>
+                        {race.abandoned && <p className='text-xl text-destructive'>Abandoned: doesn't count towards the series</p>}
                     </div>
                     <div className='py-4 md:w-3/5 w-full hidden  md:block justify-center'>
                         <p className='text-xl font-medium text-center'>Duty Team</p>
@@ -195,9 +198,11 @@ function Page() {
                     </div>
                     <div className='py-4 w-4/5'>
                         <div className='flex flex-wrap justify-center'>
-                            <Link to={race.Type == 'Handicap' ? `/HRace/${race.id}` : `/PRace/${race.id}`}>
-                                <Button variant={'green'}>Race Mode</Button>
-                            </Link>
+                            {!race.abandoned && (
+                                <Link to={race.Type == 'Handicap' ? `/HRace/${race.id}` : `/PRace/${race.id}`}>
+                                    <Button variant={'green'}>Race Mode</Button>
+                                </Link>
+                            )}
                             <CreateResultModal race={race} boats={boats} />
                             {race.Type == 'Handicap' ? (
                                 <Button onClick={calculate} className='mx-1 w-24' variant={calculateEnabled ? 'green' : 'default'} disabled={!calculateEnabled}>

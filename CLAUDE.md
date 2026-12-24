@@ -47,6 +47,7 @@ file, then the code.
     `src/raceAccess.ts`: who may run a race, including the demo exception and sailors entering themselves.
   - `src/trackable.ts`: the only place that calls Trackable. `trackableFor(orgId)` gives a client using that club's key.
     `src/routes/trackable.ts`: what the web may ask for through it.
+  - `src/raceTracking.ts`: creates, starts and stops the Trackable event of a race.
   - `src/routes/updater.ts`: desktop app updates, served from MinIO.
 - `apps/web`: Vite, React 19, TanStack Router/Query, shadcn, react-leaflet. `src/routeTree.gen.ts` is generated.
   - `routes/HRace`: handicap race control. `routes/PRace`: pursuit. `routes/SignOn`: club sign-on.
@@ -122,8 +123,17 @@ and desktop releases.
   the web's Settings menu, checked by `requireOrgOwner` in the API and `OwnerOnly` in the web. Members run races. The
   shared clubhouse login should be a member.
 - **People** can only change their own account, profiles, likes and follows. `user.update` ignores the email.
-- **Trackable:** contract tag `contract-v1.1.0`; the dev Trackable everywhere for now. Resetting a race leaves its event
-  running. If Trackable is down, racing carries on with a warning. Boat cards should show tracker status.
+- **Trackable:** contract tag `contract-v1.1.0`; the dev Trackable everywhere for now. Boat cards should show tracker
+  status.
+- **Race tracking:** the server makes a race's event when the race is added, and only the server sets `trackableEventId`.
+  It starts with the start sequence and stops when results are calculated (handicap), submitted (pursuit) or the race is
+  abandoned. Resetting a race leaves its event running. A race added while Trackable was down gets its event from the
+  race's page, only before the start; not from the race screens, where the trackers picked at sign-on are already lost.
+- **If tracking can't start**, the club's `trackableWaitToStart` decides: start anyway (default) or hold the sequence.
+  Both show a pop-up; a held race can still be started without tracking. Earlier races holding a tracker are only
+  stopped if someone presses the button.
+- **Abandoned races** keep their entries and laps, are left out of the series results, and can't be run again: add a new
+  race.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
   Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a
   platform admin turns Trackable on for the club under `/admin/clubs`.
@@ -133,9 +143,6 @@ and desktop releases.
 ## Trackable today
 
 - `Race.trackableEventId` and `Result.trackableParticipantId` link the two systems.
-- Only "Add Race" on a series page creates a Trackable event. `CreateEventModal` doesn't, so its races have none.
-- `HRace` sends start and stop over a browser WebSocket; `PRace` sends start but never stop. Trackable now ignores
-  both.
 - Types come from `@trackable/contract`, a private git package. It is a dev dependency that tsup bundles, because the
   API server can't install it. `TRACKABLE_URL` in `apps/api/.env.*` sets the address.
 - Calls use the key of the club that owns the race, so sailors who aren't members can sign on with a tracker.

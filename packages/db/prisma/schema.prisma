@@ -140,6 +140,8 @@ model orgData {
   defaultPursuitLength     Int          @default(60)
   trackableEnabled         Boolean
   trackableOrgId           String?
+  // Hold a race's start sequence until Trackable is tracking it.
+  trackableWaitToStart     Boolean      @default(false)
   duties                   Duties[]
   organization             Organization @relation(references: [id], fields: [organizationId])
   organizationId           String       @unique
@@ -249,6 +251,8 @@ model Series {
 model Race {
   id                String       @id @unique @default(uuid())
   trackableEventId  String?
+  // Left out of the series results. Can't be run again.
+  abandoned         Boolean      @default(false)
   number            Int
   sequenceStartTime Int          @default(0)
   Time              String

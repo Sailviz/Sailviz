@@ -149,7 +149,7 @@ const SeriesRaceTable = ({ seriesId }: { seriesId: string }) => {
         columns: [
             columnHelper.accessor('number', {
                 id: 'number',
-                cell: info => info.getValue(),
+                cell: info => (info.row.original.abandoned ? `${info.getValue()} (abandoned)` : info.getValue()),
                 enableSorting: true
             }),
             columnHelper.accessor('Time', {
