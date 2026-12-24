@@ -1,9 +1,7 @@
 import prisma from "@sailviz/db";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../../contract";
-import { authMiddleware } from "../../middleware";
+import { ORPCError } from "@orpc/server";
+import { authed } from "../../orpc";
 import * as Types from "@sailviz/types";
-const os = implement(ORPCcontract);
 
 export async function findUsers(
   take: number,
@@ -24,16 +22,9 @@ export async function findUsers(
   return { users };
 }
 
-export const social_findUsers = os.social.find_users
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any; // this is because the session type is not quite correct
-    const userId = session?.user.id;
-    if (!userId) {
-      throw new ORPCError("UNAUTHORIZED", {
-        message: "User not authenticated",
-      });
-    }
+export const social_findUsers = authed.social.find_users.handler(
+  async ({ input, context }) => {
+    const { userId } = context.auth;
     const users = await findUsers(
       input.pageSize,
       (input.page - 1) * input.pageSize,
@@ -44,4 +35,5 @@ export const social_findUsers = os.social.find_users
     } else {
       throw new ORPCError("BAD_REQUEST");
     }
-  });
+  },
+);

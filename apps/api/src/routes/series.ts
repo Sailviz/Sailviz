@@ -1,9 +1,7 @@
-import { implement, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import prisma from "@sailviz/db";
-import { ORPCcontract } from "../contract";
+import { assertOrgOwns, authed, base, type AuthInfo } from "../orpc";
 import { getOrg } from "./organization";
-
-const os = implement(ORPCcontract);
 
 //TODO change this to return count of races per series, don't need all the data when loading this many series.
 export async function findOrgSeries(
@@ -82,7 +80,7 @@ export async function findSeries(id: string, includeRaces: boolean) {
   return result;
 }
 
-export const seriesbyClubId = os.series.club.handler(async ({ input }) => {
+export const seriesbyClubId = base.series.club.handler(async ({ input }) => {
   const tags = input.tags ? input.tags.split(".") : undefined;
   const series = await findOrgSeries(
     input.orgId,
@@ -99,74 +97,88 @@ export const seriesbyClubId = os.series.club.handler(async ({ input }) => {
   }
 });
 
-export const createSeries = os.series.create.handler(async ({ input }) => {
-  const club = await getOrg(input.orgId);
-  const newSeries = await prisma.series.create({
-    data: {
-      name: input.name,
-      settings: {
-        numberToCount: 0,
-        maintainSequence: 0,
-        pursuitLength: club.orgData!.defaultPursuitLength,
-      },
-      organization: {
-        connect: {
-          id: input.orgId,
-        },
-      },
-    },
-    include: {
-      fleetSettings: true,
-      tags: true,
-    },
+export async function assertOwnsSeries(auth: AuthInfo, seriesId: string) {
+  const series = await prisma.series.findUnique({
+    where: { id: seriesId },
+    select: { orgId: true },
   });
-  console.log(newSeries);
-  if (newSeries) {
-    // create a default fleet setting for the series
-    const fleetSettings = await prisma.fleetSettings.create({
+  assertOrgOwns(auth, series?.orgId, "Series");
+}
+
+export const createSeries = authed.series.create.handler(
+  async ({ input, context }) => {
+    assertOrgOwns(context.auth, input.orgId, "Club");
+    const club = await getOrg(input.orgId);
+    const newSeries = await prisma.series.create({
       data: {
-        name: "Main Fleet",
-        series: {
+        name: input.name,
+        settings: {
+          numberToCount: 0,
+          maintainSequence: 0,
+          pursuitLength: club.orgData!.defaultPursuitLength,
+        },
+        organization: {
           connect: {
-            id: newSeries.id,
+            id: input.orgId,
           },
         },
-        classFlag: {
-          connect: {
-            id: club.orgData!.defaultClassFlag.id,
-          },
-        },
-        preparatoryFlag: {
-          connect: {
-            id: club.orgData!.defaultPreparatoryFlag.id,
-          },
-        },
+      },
+      include: {
+        fleetSettings: true,
+        tags: true,
       },
     });
-    return newSeries;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+    console.log(newSeries);
+    if (newSeries) {
+      // create a default fleet setting for the series
+      const fleetSettings = await prisma.fleetSettings.create({
+        data: {
+          name: "Main Fleet",
+          series: {
+            connect: {
+              id: newSeries.id,
+            },
+          },
+          classFlag: {
+            connect: {
+              id: club.orgData!.defaultClassFlag.id,
+            },
+          },
+          preparatoryFlag: {
+            connect: {
+              id: club.orgData!.defaultPreparatoryFlag.id,
+            },
+          },
+        },
+      });
+      return newSeries;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const deleteSeries = os.series.delete.handler(async ({ input }) => {
-  const deletedSeries = await prisma.series.delete({
-    where: {
-      id: input.seriesId,
-    },
-    include: {
-      fleetSettings: true,
-      tags: true,
-    },
-  });
-  if (deletedSeries) {
-    return deletedSeries;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+export const deleteSeries = authed.series.delete.handler(
+  async ({ input, context }) => {
+    await assertOwnsSeries(context.auth, input.seriesId);
+    const deletedSeries = await prisma.series.delete({
+      where: {
+        id: input.seriesId,
+      },
+      include: {
+        fleetSettings: true,
+        tags: true,
+      },
+    });
+    if (deletedSeries) {
+      return deletedSeries;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const getSeries = os.series.find.handler(async ({ input }) => {
+export const getSeries = base.series.find.handler(async ({ input }) => {
   const series = await prisma.series.findUnique({
     where: { id: input.seriesId },
     include: {
@@ -195,28 +207,33 @@ export const getSeries = os.series.find.handler(async ({ input }) => {
   }
 });
 
-export const series_update = os.series.update.handler(async ({ input }) => {
-  const updatedSeries = await prisma.series.update({
-    where: { id: input.id },
-    data: {
-      settings: input.settings,
-      name: input.name,
-      startSequence: input.startSequence,
-    },
-    include: {
-      fleetSettings: true,
-      tags: true,
-    },
-  });
-  if (updatedSeries) {
-    return updatedSeries;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+export const series_update = authed.series.update.handler(
+  async ({ input, context }) => {
+    await assertOwnsSeries(context.auth, input.id);
+    const updatedSeries = await prisma.series.update({
+      where: { id: input.id },
+      data: {
+        settings: input.settings,
+        name: input.name,
+        startSequence: input.startSequence,
+      },
+      include: {
+        fleetSettings: true,
+        tags: true,
+      },
+    });
+    if (updatedSeries) {
+      return updatedSeries;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const series_tags_update = os.series.tags.update.handler(
-  async ({ input }) => {
+export const series_tags_update = authed.series.tags.update.handler(
+  async ({ input, context }) => {
+    await assertOwnsSeries(context.auth, input.seriesId);
+    assertOrgOwns(context.auth, input.orgId, "Club");
     const series = await prisma.series.findUnique({
       where: { id: input.seriesId },
       include: {

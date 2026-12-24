@@ -1,6 +1,6 @@
-import { implement, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import * as config from "../config";
-import { ORPCcontract } from "../contract";
+import { base } from "../orpc";
 import { randomUUID } from "crypto";
 import { Client as MinioClient } from "minio";
 import prisma from "@sailviz/db";
@@ -14,9 +14,7 @@ const minioClient = new MinioClient({
     (config.MINIO_SECRET_KEY as string) || process.env.MINIO_SECRET_KEY || "",
 });
 
-const os = implement(ORPCcontract);
-
-export const image_createUploadUrl = os.image.createUploadUrl.handler(
+export const image_createUploadUrl = base.image.createUploadUrl.handler(
   async ({ input }) => {
     const id = randomUUID();
     const key = `${input.ownerType}/${input.ownerId ?? "global"}/${input.category}/${id}`;
@@ -35,7 +33,7 @@ export const image_createUploadUrl = os.image.createUploadUrl.handler(
   },
 );
 
-export const image_saveMetadata = os.image.saveMetadata.handler(
+export const image_saveMetadata = base.image.saveMetadata.handler(
   async ({ input }) => {
     const newImage = await prisma.image.create({
       data: {
@@ -51,31 +49,33 @@ export const image_saveMetadata = os.image.saveMetadata.handler(
   },
 );
 
-export const image_orgBanner = os.image.orgBanner.handler(async ({ input }) => {
-  const image = await prisma.image.findFirst({
-    where: {
-      ownerType: "organisation",
-      ownerId: input.orgId,
-      category: "banner",
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
+export const image_orgBanner = base.image.orgBanner.handler(
+  async ({ input }) => {
+    const image = await prisma.image.findFirst({
+      where: {
+        ownerType: "organisation",
+        ownerId: input.orgId,
+        category: "banner",
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
 
-  if (!image) {
-    return null;
-  }
+    if (!image) {
+      return null;
+    }
 
-  const presignedUrl = await minioClient.presignedGetObject(
-    config.MINIO_BUCKET_SAILVIZ,
-    image.s3Key,
-  );
+    const presignedUrl = await minioClient.presignedGetObject(
+      config.MINIO_BUCKET_SAILVIZ,
+      image.s3Key,
+    );
 
-  return presignedUrl;
-});
+    return presignedUrl;
+  },
+);
 
-export const image_getURL = os.image.getURL.handler(async ({ input }) => {
+export const image_getURL = base.image.getURL.handler(async ({ input }) => {
   const presignedUrl = await minioClient.presignedGetObject(
     config.MINIO_BUCKET_SAILVIZ,
     input.s3key,

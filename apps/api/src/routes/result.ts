@@ -1,11 +1,23 @@
-import { implement, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import prisma from "@sailviz/db";
-import { ORPCcontract } from "../contract";
+import { authed } from "../orpc";
+import {
+  assertCanRunRace,
+  assertSignOnOpen,
+  canRunRace,
+  findFleetRaceAccess,
+} from "../raceAccess";
 
-const os = implement(ORPCcontract);
-
-export const createResult = os.result.create.handler(
+export const createResult = authed.result.create.handler(
   async ({ input, context }) => {
+    const race = await findFleetRaceAccess(input.fleetId);
+    if (!race) {
+      throw new ORPCError("NOT_FOUND", { message: "Fleet not found" });
+    }
+    // Anyone who isn't running the race can only enter themselves.
+    const isOwnEntry = !(await canRunRace(context.auth, race));
+    if (isOwnEntry) assertSignOnOpen(context.auth, race);
+
     // check that a similar result doesn't already exist for the same fleet and boat
     const existingResult = await prisma.result.findFirst({
       where: {
@@ -38,6 +50,7 @@ export const createResult = os.result.create.handler(
             id: input.boat.id,
           },
         },
+        user: isOwnEntry ? { connect: { id: context.auth.userId } } : undefined,
         laps: {},
         numberLaps: 0,
         resultCode: "",
@@ -55,8 +68,32 @@ export const createResult = os.result.create.handler(
   },
 );
 
-export const updateResult = os.result.update.handler(
+export const updateResult = authed.result.update.handler(
   async ({ input, context }) => {
+    const current = await prisma.result.findUnique({
+      where: { id: input.id },
+      select: { fleetId: true, userId: true },
+    });
+    const race = current?.fleetId
+      ? await findFleetRaceAccess(current.fleetId)
+      : null;
+    if (!current || !race) {
+      throw new ORPCError("NOT_FOUND", { message: "Result not found" });
+    }
+    const canRun = await canRunRace(context.auth, race);
+    if (!canRun) {
+      if (current.userId !== context.auth.userId) {
+        throw new ORPCError("NOT_FOUND", { message: "Result not found" });
+      }
+      assertSignOnOpen(context.auth, race);
+    } else if (input.fleetId !== current.fleetId) {
+      await assertCanRunRace(
+        context.auth,
+        await findFleetRaceAccess(input.fleetId),
+        "Fleet",
+      );
+    }
+
     await prisma.result.update({
       where: {
         id: input.id,
@@ -73,17 +110,22 @@ export const updateResult = os.result.update.handler(
       where: { id: input.id },
       data: {
         SailNumber: input.SailNumber,
-        CorrectedTime: input.CorrectedTime,
         Crew: input.Crew,
         Helm: input.Helm,
-        finishTime: input.finishTime,
-        resultCode: input.resultCode,
-        PursuitPosition: input.PursuitPosition,
-        HandicapPosition: input.HandicapPosition,
-        fleetId: input.fleetId,
-        numberLaps: input.numberLaps,
-        userId: input.userId,
         trackableParticipantId: input.trackableParticipantId,
+        // Sailors editing their own entry can't touch the scoring.
+        ...(canRun
+          ? {
+              CorrectedTime: input.CorrectedTime,
+              finishTime: input.finishTime,
+              resultCode: input.resultCode,
+              PursuitPosition: input.PursuitPosition,
+              HandicapPosition: input.HandicapPosition,
+              fleetId: input.fleetId,
+              numberLaps: input.numberLaps,
+              userId: input.userId,
+            }
+          : {}),
       },
       include: {
         laps: true,
@@ -98,19 +140,30 @@ export const updateResult = os.result.update.handler(
   },
 );
 
-export const deleteResult = os.result.delete.handler(async ({ input }) => {
-  const res = await prisma.result.delete({
-    where: {
-      id: input.id,
-    },
-    include: {
-      laps: true,
-      fleet: true,
-    },
-  });
-  if (res) {
-    return res;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+export const deleteResult = authed.result.delete.handler(
+  async ({ input, context }) => {
+    const current = await prisma.result.findUnique({
+      where: { id: input.id },
+      select: { fleetId: true },
+    });
+    await assertCanRunRace(
+      context.auth,
+      current?.fleetId ? await findFleetRaceAccess(current.fleetId) : null,
+      "Result",
+    );
+    const res = await prisma.result.delete({
+      where: {
+        id: input.id,
+      },
+      include: {
+        laps: true,
+        fleet: true,
+      },
+    });
+    if (res) {
+      return res;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);

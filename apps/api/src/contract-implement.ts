@@ -1,5 +1,4 @@
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "./contract";
+import { base } from "./orpc";
 import {
   race_course_add,
   race_course_delete,
@@ -130,9 +129,7 @@ import {
   activity_like_delete,
 } from "./routes/social/activities";
 
-const os = implement(ORPCcontract);
-
-export const mainRouter = os.router({
+export const mainRouter = base.router({
   lap: {
     global: lap_global,
     create: lap_create,

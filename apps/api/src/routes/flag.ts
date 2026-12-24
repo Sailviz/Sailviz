@@ -1,9 +1,7 @@
 import prisma from "@sailviz/db";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
-import { authMiddleware } from "../middleware";
+import { ORPCError } from "@orpc/server";
+import { authed, base, requireOrg } from "../orpc";
 import * as Types from "@sailviz/types";
-const os = implement(ORPCcontract);
 
 export async function findFlags(orgId: string) {
   // Fetch standard flags from the database
@@ -36,7 +34,7 @@ export async function findFlag(flagId: string): Promise<Types.Flag> {
   return flag;
 }
 
-export const flag_create = os.flag.standard.create.handler(
+export const flag_create = base.flag.standard.create.handler(
   async ({ input }) => {
     const newFlag = await prisma.flag.create({
       data: {
@@ -52,7 +50,7 @@ export const flag_create = os.flag.standard.create.handler(
   },
 );
 
-export const flag_delete = os.flag.standard.delete.handler(
+export const flag_delete = base.flag.standard.delete.handler(
   async ({ input }) => {
     const deletedFlag = await prisma.flag.delete({
       where: { id: input.flagId },
@@ -65,13 +63,8 @@ export const flag_delete = os.flag.standard.delete.handler(
   },
 );
 
-export const flag_update = os.flag.standard.update
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const flag_update = authed.flag.standard.update.handler(
+  async ({ input, context }) => {
     const updatedFlag = await prisma.flag.update({
       where: { id: input.id },
       data: input,
@@ -80,11 +73,11 @@ export const flag_update = os.flag.standard.update
       throw new ORPCError("BAD_REQUEST", { message: "Could not update flag" });
     }
     return updatedFlag;
-  });
+  },
+);
 
-export const flag_find = os.flag.standard.find
-  .use(authMiddleware)
-  .handler(async ({ input }) => {
+export const flag_find = authed.flag.standard.find.handler(
+  async ({ input }) => {
     const flag = await prisma.flag.findUnique({
       where: {
         id: input.flagId,
@@ -96,16 +89,12 @@ export const flag_find = os.flag.standard.find
     } else {
       throw new ORPCError("NOT_FOUND");
     }
-  });
+  },
+);
 
-export const flag_org_custom = os.flag.org.custom
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any; // this is because the session type is not quite correct
-    const orgId = session?.session.activeOrganizationId;
-    if (!orgId) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const flag_org_custom = authed.flag.org.custom.handler(
+  async ({ context }) => {
+    const orgId = requireOrg(context.auth);
     const flagsList = await prisma.flag.findMany({
       where: {
         orgId: orgId,
@@ -119,25 +108,20 @@ export const flag_org_custom = os.flag.org.custom
     } else {
       throw new ORPCError("NOT_FOUND");
     }
-  });
+  },
+);
 
-export const flag_org_all = os.flag.org.all
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any; // this is because the session type is not quite correct
-    const orgId = session?.session.activeOrganizationId;
-    if (!orgId) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const flagsList = await findFlags(orgId);
-    if (flagsList) {
-      return flagsList;
-    } else {
-      throw new ORPCError("NOT_FOUND");
-    }
-  });
+export const flag_org_all = authed.flag.org.all.handler(async ({ context }) => {
+  const orgId = requireOrg(context.auth);
+  const flagsList = await findFlags(orgId);
+  if (flagsList) {
+    return flagsList;
+  } else {
+    throw new ORPCError("NOT_FOUND");
+  }
+});
 
-export const flag_standard_all = os.flag.standard.all.handler(async () => {
+export const flag_standard_all = base.flag.standard.all.handler(async () => {
   const flagsList = await prisma.flag.findMany({
     where: {
       orgId: null,
@@ -153,11 +137,9 @@ export const flag_standard_all = os.flag.standard.all.handler(async () => {
   }
 });
 
-export const flag_custom_update = os.flag.org.update
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    const clubId = session?.session.activeOrganizationId as string;
+export const flag_custom_update = authed.flag.org.update.handler(
+  async ({ input, context }) => {
+    const clubId = requireOrg(context.auth);
     const flagToUpdate = await prisma.flag.findFirst({
       where: {
         id: input.id,
@@ -185,13 +167,12 @@ export const flag_custom_update = os.flag.org.update
     } else {
       throw new ORPCError("NOT_FOUND");
     }
-  });
+  },
+);
 
-export const flag_custom_delete = os.flag.org.delete
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    const clubId = session?.session.activeOrganizationId as string;
+export const flag_custom_delete = authed.flag.org.delete.handler(
+  async ({ input, context }) => {
+    const clubId = requireOrg(context.auth);
     const flagToDelete = await prisma.flag.findFirst({
       where: {
         id: input.flagId,
@@ -209,13 +190,12 @@ export const flag_custom_delete = os.flag.org.delete
       },
     });
     return flagToDelete;
-  });
+  },
+);
 
-export const flag_custom_create = os.flag.org.create
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    const clubId = session?.session.activeOrganizationId as string;
+export const flag_custom_create = authed.flag.org.create.handler(
+  async ({ input, context }) => {
+    const clubId = requireOrg(context.auth);
     const newFlag = await prisma.flag.create({
       data: {
         name: input.name,
@@ -228,4 +208,5 @@ export const flag_custom_create = os.flag.org.create
     } else {
       throw new ORPCError("Flag not created");
     }
-  });
+  },
+);

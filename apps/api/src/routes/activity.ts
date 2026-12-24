@@ -1,6 +1,6 @@
-import { implement, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import * as config from "../config";
-import { ORPCcontract } from "../contract";
+import { authed, base } from "../orpc";
 import { randomUUID } from "crypto";
 import { Client as MinioClient } from "minio";
 import prisma, { Prisma } from "@sailviz/db";
@@ -9,7 +9,6 @@ import { Point } from "@influxdata/influxdb-client";
 import { influxQuery, influxWrite } from "./../influx";
 import * as Types from "@sailviz/types";
 import { analysisQueue, getAnalysisQueueEvents } from "@sailviz/queue";
-import { authMiddleware } from "../middleware";
 
 const ANALYSE_TIMEOUT_MS = 60_000;
 
@@ -22,9 +21,7 @@ const minioClient = new MinioClient({
     (config.MINIO_SECRET_KEY as string) || process.env.MINIO_SECRET_KEY || "",
 });
 
-const os = implement(ORPCcontract);
-
-export const activity_createUploadUrl = os.activity.createUploadUrl.handler(
+export const activity_createUploadUrl = base.activity.createUploadUrl.handler(
   async ({ input }) => {
     const key = `activity/${input.userId}/${input.activityId}`;
 
@@ -49,11 +46,8 @@ async function streamToString(stream: NodeJS.ReadableStream): Promise<string> {
   return Buffer.concat(chunks).toString("utf-8");
 }
 
-export const activity_saveMetadata = os.activity.saveMetadata
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-
+export const activity_saveMetadata = authed.activity.saveMetadata.handler(
+  async ({ context, input }) => {
     const gpxStream = await minioClient.getObject(
       config.MINIO_BUCKET_SAILVIZ,
       input.s3key,
@@ -98,7 +92,7 @@ export const activity_saveMetadata = os.activity.saveMetadata
         startTime: startTime,
         endTime: endTime,
         type: "Sail",
-        userId: session.user.id,
+        userId: context.auth.userId,
       },
       include: {
         activityAnalysis: true,
@@ -120,11 +114,11 @@ export const activity_saveMetadata = os.activity.saveMetadata
     ); // Delay the job to ensure the data is fully written to database
 
     return activity;
-  });
+  },
+);
 
-export const activity_analyse = os.activity.analyse
-  .use(authMiddleware)
-  .handler(async ({ input }) => {
+export const activity_analyse = authed.activity.analyse.handler(
+  async ({ input }) => {
     const activity = await prisma.activity.findUnique({
       where: {
         id: input.activityId,
@@ -134,12 +128,11 @@ export const activity_analyse = os.activity.analyse
       return { ok: false };
     }
     return { ok: await analyseAndWait(input.activityId) };
-  });
+  },
+);
 
-export const activity_setMarks = os.activity.setMarks
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
+export const activity_setMarks = authed.activity.setMarks.handler(
+  async ({ input, context }) => {
     const activity = await prisma.activity.findUnique({
       where: {
         id: input.activityId,
@@ -149,7 +142,7 @@ export const activity_setMarks = os.activity.setMarks
       throw new ORPCError("NOT_FOUND");
     }
     // Only the activity's owner can change its marks
-    if (activity.userId !== session.user.id) {
+    if (activity.userId !== context.auth.userId) {
       throw new ORPCError("FORBIDDEN");
     }
     await prisma.activity.update({
@@ -161,7 +154,8 @@ export const activity_setMarks = os.activity.setMarks
       },
     });
     return { ok: await analyseAndWait(input.activityId) };
-  });
+  },
+);
 
 /**
  * Queue an analysis and wait for the worker to finish it, so the caller can
@@ -173,34 +167,38 @@ async function analyseAndWait(activityId: string): Promise<boolean> {
     await job.waitUntilFinished(getAnalysisQueueEvents(), ANALYSE_TIMEOUT_MS);
     return true;
   } catch (err) {
-    console.error(`Analysis of activity ${activityId} failed or timed out`, err);
+    console.error(
+      `Analysis of activity ${activityId} failed or timed out`,
+      err,
+    );
     return false;
   }
 }
 
-export const activity_create = os.activity.create
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
+export const activity_create = authed.activity.create.handler(
+  async ({ input, context }) => {
     const newActivity = await prisma.activity.create({
       data: {
         createdAt: new Date(),
-        userId: session.user.id,
+        userId: context.auth.userId,
         type: "Sail",
       },
     });
     return { id: newActivity.id };
-  });
+  },
+);
 
-export const activity_getURL = os.activity.getURL.handler(async ({ input }) => {
-  const presignedUrl = await minioClient.presignedGetObject(
-    config.MINIO_BUCKET_SAILVIZ,
-    input.s3key,
-  );
-  return presignedUrl;
-});
+export const activity_getURL = base.activity.getURL.handler(
+  async ({ input }) => {
+    const presignedUrl = await minioClient.presignedGetObject(
+      config.MINIO_BUCKET_SAILVIZ,
+      input.s3key,
+    );
+    return presignedUrl;
+  },
+);
 
-export const activity_find = os.activity.find.handler(async ({ input }) => {
+export const activity_find = base.activity.find.handler(async ({ input }) => {
   const activity = await prisma.activity.findUnique({
     where: {
       id: input.activityId,
@@ -221,10 +219,8 @@ export const activity_find = os.activity.find.handler(async ({ input }) => {
   return activity;
 });
 
-export const activity_update = os.activity.update
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
+export const activity_update = authed.activity.update.handler(
+  async ({ input, context }) => {
     const activity = await prisma.activity.findUnique({
       where: {
         id: input.id,
@@ -251,9 +247,10 @@ export const activity_update = os.activity.update
         },
       },
     });
-  });
+  },
+);
 
-export const activity_positions = os.activity.positions.handler(
+export const activity_positions = base.activity.positions.handler(
   async ({ input }) => {
     const activity = await prisma.activity.findUnique({
       where: {
@@ -296,7 +293,7 @@ export const activity_positions = os.activity.positions.handler(
   },
 );
 
-export const activity_linkToResult = os.activity.linkToResult.handler(
+export const activity_linkToResult = base.activity.linkToResult.handler(
   async ({ input }) => {
     const activity = await prisma.activity.findUnique({
       where: {

@@ -1,17 +1,10 @@
 import prisma from "@sailviz/db";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
-import { authMiddleware } from "../middleware";
-const os = implement(ORPCcontract);
+import { ORPCError } from "@orpc/server";
+import { authed, requireOrg } from "../orpc";
 
-export const buoy_create = os.buoy.create
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const orgId = session.session.activeOrganizationId;
+export const buoy_create = authed.buoy.create.handler(
+  async ({ context, input }) => {
+    const orgId = requireOrg(context.auth);
 
     const newBuoy = await prisma.buoy.create({
       data: {
@@ -27,32 +20,22 @@ export const buoy_create = os.buoy.create
       },
     });
     return newBuoy;
-  });
+  },
+);
 
-export const buoy_session = os.buoy.session
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const orgId = session.session.activeOrganizationId;
-    var result = await prisma.buoy.findMany({
-      where: {
-        orgId,
-      },
-    });
-    return result;
+export const buoy_session = authed.buoy.session.handler(async ({ context }) => {
+  const orgId = requireOrg(context.auth);
+  var result = await prisma.buoy.findMany({
+    where: {
+      orgId,
+    },
   });
+  return result;
+});
 
-export const buoy_update = os.buoy.update
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const orgId = session.session.activeOrganizationId;
+export const buoy_update = authed.buoy.update.handler(
+  async ({ context, input }) => {
+    const orgId = requireOrg(context.auth);
     const updatedBuoy = await prisma.buoy.update({
       where: {
         id: input.id,
@@ -65,20 +48,17 @@ export const buoy_update = os.buoy.update
       },
     });
     return updatedBuoy;
-  });
+  },
+);
 
-export const buoy_delete = os.buoy.delete
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const orgId = session.session.activeOrganizationId;
+export const buoy_delete = authed.buoy.delete.handler(
+  async ({ context, input }) => {
+    const orgId = requireOrg(context.auth);
     const deletedBuoy = await prisma.buoy.delete({
       where: {
         id: input.boatId,
       },
     });
     return deletedBuoy;
-  });
+  },
+);

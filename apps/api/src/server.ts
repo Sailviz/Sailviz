@@ -47,7 +47,8 @@ registerUpdaterRoutes(app);
 // use a catch-all to let the RPC handler inspect all requests
 app.all("{/*path}", async (req, res, next) => {
   const { matched } = await mainHandler.handle(req, res, {
-    context: { req, reqHeaders: req.headers },
+    // RequestHeadersPlugin adds the headers
+    context: {},
   });
 
   if (matched) {

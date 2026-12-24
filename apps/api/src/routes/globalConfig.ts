@@ -1,9 +1,8 @@
 import prisma from "@sailviz/db";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
-const os = implement(ORPCcontract);
+import { ORPCError } from "@orpc/server";
+import { base } from "../orpc";
 
-export const globalConfig_find = os.globalConfig.find.handler(async () => {
+export const globalConfig_find = base.globalConfig.find.handler(async () => {
   const result = await prisma.globalConfig.findFirst();
   if (result) {
     return result;
@@ -12,7 +11,7 @@ export const globalConfig_find = os.globalConfig.find.handler(async () => {
   }
 });
 
-export const globalConfig_update = os.globalConfig.update.handler(
+export const globalConfig_update = base.globalConfig.update.handler(
   async ({ input }) => {
     const updatedConfig = await prisma.globalConfig.updateMany({
       where: { active: true },
@@ -28,5 +27,5 @@ export const globalConfig_update = os.globalConfig.update.handler(
     } else {
       throw new ORPCError("BAD_REQUEST");
     }
-  }
+  },
 );

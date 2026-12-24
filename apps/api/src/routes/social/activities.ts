@@ -1,20 +1,11 @@
 import prisma from "@sailviz/db";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../../contract";
-import { authMiddleware } from "../../middleware";
+import { ORPCError } from "@orpc/server";
+import { authed } from "../../orpc";
 import * as Types from "@sailviz/types";
-const os = implement(ORPCcontract);
 
-export const activity_like_create = os.activity.like.create
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any; // this is because the session type is not quite correct
-    const userId = session?.user.id;
-    if (!userId) {
-      throw new ORPCError("UNAUTHORIZED", {
-        message: "User not authenticated",
-      });
-    }
+export const activity_like_create = authed.activity.like.create.handler(
+  async ({ input, context }) => {
+    const { userId } = context.auth;
     //create database entry
     const like = await prisma.activityLike.create({
       data: {
@@ -32,18 +23,12 @@ export const activity_like_create = os.activity.like.create
       },
     });
     return like;
-  });
+  },
+);
 
-export const activity_like_delete = os.activity.like.delete
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any; // this is because the session type is not quite correct
-    const userId = session?.user.id;
-    if (!userId) {
-      throw new ORPCError("UNAUTHORIZED", {
-        message: "User not authenticated",
-      });
-    }
+export const activity_like_delete = authed.activity.like.delete.handler(
+  async ({ input, context }) => {
+    const { userId } = context.auth;
     //delete database entry
     const like = await prisma.activityLike.delete({
       where: {
@@ -60,4 +45,5 @@ export const activity_like_delete = os.activity.like.delete
       },
     });
     return like;
-  });
+  },
+);

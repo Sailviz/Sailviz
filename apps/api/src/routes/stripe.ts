@@ -1,10 +1,8 @@
 import prisma from "@sailviz/db";
 import Stripe from "stripe";
 import { STRIPE_SECRET_KEY } from "../config";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
-
-const os = implement(ORPCcontract);
+import { ORPCError } from "@orpc/server";
+import { base } from "../orpc";
 
 const stripe = new Stripe(STRIPE_SECRET_KEY, {
   apiVersion: "2025-10-29.clover",
@@ -49,7 +47,7 @@ export async function createStripeCustomer(orgId: string) {
   return customer;
 }
 
-export const stripe_find = os.stripe.find.handler(async ({ input }) => {
+export const stripe_find = base.stripe.find.handler(async ({ input }) => {
   const stripe = await prisma.stripe.findUnique({
     where: { customerId: input.stripeCustomerId },
   });
@@ -59,7 +57,7 @@ export const stripe_find = os.stripe.find.handler(async ({ input }) => {
   return stripe;
 });
 
-export const stripe_update = os.stripe.update.handler(async ({ input }) => {
+export const stripe_update = base.stripe.update.handler(async ({ input }) => {
   const updatedStripe = await prisma.stripe.update({
     where: { customerId: input.customerId },
     data: {
@@ -78,7 +76,7 @@ export const stripe_update = os.stripe.update.handler(async ({ input }) => {
   return updatedStripe;
 });
 
-export const stripe_org = os.stripe.org.handler(async ({ input }) => {
+export const stripe_org = base.stripe.org.handler(async ({ input }) => {
   const org = await prisma.organization.findUnique({
     where: { id: input.orgId },
     include: { stripe: true },

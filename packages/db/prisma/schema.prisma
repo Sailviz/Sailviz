@@ -42,6 +42,12 @@ model User {
   activities    Activity[]
   activityLikes ActivityLike[]
 
+  // better-auth admin plugin
+  role       String?   @default("user")
+  banned     Boolean?  @default(false)
+  banReason  String?   @db.Text
+  banExpires DateTime?
+
   @@map("user")
 }
 
@@ -379,6 +385,8 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   activeOrganizationId String? @db.Text
+  // better-auth admin plugin: the admin's user id while impersonating
+  impersonatedBy       String? @db.Text
 
   @@unique([token])
   @@map("session")

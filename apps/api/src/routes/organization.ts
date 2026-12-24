@@ -1,11 +1,8 @@
 import prisma from "@sailviz/db";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
+import { ORPCError } from "@orpc/server";
+import { authed, base, requireOrg } from "../orpc";
 import { createStripeCustomer } from "./stripe";
 import * as Types from "@sailviz/types";
-import { authMiddleware } from "../middleware";
-
-const os = implement(ORPCcontract);
 
 export async function getOrg(orgId: string) {
   const org = await prisma.organization.findUnique({
@@ -35,7 +32,7 @@ export async function updateOrgById(input: any) {
   return org as Types.Org;
 }
 
-export const org_all = os.organization.all.handler(async ({ input }) => {
+export const org_all = base.organization.all.handler(async ({ input }) => {
   const orgs = await prisma.organization.findMany({
     omit: {
       stripeCustomerId: true,
@@ -47,28 +44,30 @@ export const org_all = os.organization.all.handler(async ({ input }) => {
   return filteredOrgs as Types.Org[];
 });
 
-export const org_create = os.organization.create.handler(async ({ input }) => {
-  //create a new org with default settings
-  const newOrg = await prisma.organization.create({
-    data: {
-      name: input.name,
-      createdAt: new Date(),
-      slug: input.name,
-      metadata: "",
-    },
-  });
+export const org_create = base.organization.create.handler(
+  async ({ input }) => {
+    //create a new org with default settings
+    const newOrg = await prisma.organization.create({
+      data: {
+        name: input.name,
+        createdAt: new Date(),
+        slug: input.name,
+        metadata: "",
+      },
+    });
 
-  //create stripe customer
-  createStripeCustomer(newOrg.id);
+    //create stripe customer
+    createStripeCustomer(newOrg.id);
 
-  if (newOrg) {
-    return newOrg as Types.Org;
-  } else {
-    throw new ORPCError("Org not created");
-  }
-});
+    if (newOrg) {
+      return newOrg as Types.Org;
+    } else {
+      throw new ORPCError("Org not created");
+    }
+  },
+);
 
-export const org_find = os.organization.find.handler(async ({ input }) => {
+export const org_find = base.organization.find.handler(async ({ input }) => {
   const org = await prisma.organization.findUnique({
     where: { id: input.orgId },
   });
@@ -79,7 +78,7 @@ export const org_find = os.organization.find.handler(async ({ input }) => {
   }
 });
 
-export const org_name = os.organization.name.handler(async ({ input }) => {
+export const org_name = base.organization.name.handler(async ({ input }) => {
   const org = await prisma.organization.findUnique({
     where: { name: input.orgName },
     omit: {
@@ -94,7 +93,7 @@ export const org_name = os.organization.name.handler(async ({ input }) => {
 });
 
 export const org_findByStripeCustomerId =
-  os.organization.findByStripeCustomerId.handler(async ({ input }) => {
+  base.organization.findByStripeCustomerId.handler(async ({ input }) => {
     const org = await prisma.organization.findFirst({
       where: { stripeCustomerId: input.stripeCustomerId },
     });
@@ -105,38 +104,30 @@ export const org_findByStripeCustomerId =
     }
   });
 
-export const org_session = os.organization.session
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any; // this is because the session type is not quite correct
-    if (!session) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const orgId = session.session.activeOrganizationId;
+export const org_session = authed.organization.session.handler(
+  async ({ context }) => {
+    const orgId = requireOrg(context.auth);
     const club = await getOrg(orgId);
     if (!club) {
       throw new ORPCError("NOT_FOUND");
     }
     console.log("org session", club);
     return club;
-  });
+  },
+);
 
-export const org_update = os.organization.update
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const org_update = authed.organization.update.handler(
+  async ({ input, context }) => {
     const updatedClub = updateOrgById(input);
     if (!updatedClub) {
       throw new ORPCError("BAD_REQUEST", { message: "Could not update club" });
     }
     return updatedClub;
-  });
+  },
+);
 
 // ORG DATA
-export const orgData_update = os.organization.orgData.update.handler(
+export const orgData_update = base.organization.orgData.update.handler(
   async ({ input }) => {
     const updatedOrgData = await prisma.orgData.update({
       where: {
@@ -161,14 +152,11 @@ export const orgData_update = os.organization.orgData.update.handler(
 
 // DUTIES
 
-export const duty_create = os.organization.duties.create
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
+export const duty_create = authed.organization.duties.create.handler(
+  async ({ input, context }) => {
     console.log("Creating duty with input:", input);
-    const session = context.session as any;
-    console.log("Session in duty_create:", session);
     const org = await prisma.organization.findUnique({
-      where: { id: session.session.activeOrganizationId! },
+      where: { id: requireOrg(context.auth) },
     });
     console.log("orgDataId", org);
     const newDuty = await prisma.duties.create({
@@ -185,9 +173,10 @@ export const duty_create = os.organization.duties.create
       throw new ORPCError("Failed to create duty");
     }
     return newDuty;
-  });
+  },
+);
 
-export const duty_update = os.organization.duties.update.handler(
+export const duty_update = base.organization.duties.update.handler(
   async ({ input }) => {
     const updatedDuty = await prisma.duties.update({
       where: {
@@ -204,16 +193,12 @@ export const duty_update = os.organization.duties.update.handler(
   },
 );
 
-export const buoy_session = os.organization.buoys.session
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const orgId = session.session.activeOrganizationId;
+export const buoy_session = authed.organization.buoys.session.handler(
+  async ({ context }) => {
+    const orgId = requireOrg(context.auth);
     const buoys = await prisma.buoy.findMany({
       where: { orgId: orgId },
     });
     return buoys as Types.BuoyType[];
-  });
+  },
+);

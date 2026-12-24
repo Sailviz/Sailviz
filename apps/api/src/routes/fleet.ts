@@ -1,11 +1,9 @@
-import { implement, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import prisma from "@sailviz/db";
-import { ORPCcontract } from "../contract";
 import { FleetSettingsType } from "@sailviz/types";
-import { findSeries } from "./series";
-import { authMiddleware } from "../middleware";
-
-const os = implement(ORPCcontract);
+import { assertOwnsSeries, findSeries } from "./series";
+import { authed, base, requireOrg, type AuthInfo } from "../orpc";
+import { assertCanRunRace, findFleetRaceAccess } from "../raceAccess";
 
 export async function findFleet(id: string) {
   var result = await prisma.fleet.findUnique({
@@ -87,35 +85,52 @@ async function createFleet(raceId: string, fleetSettingsId: string) {
   return res;
 }
 
-export const fleet_update = os.fleet.update.handler(async ({ input }) => {
-  const updatedFleet = await prisma.fleet.update({
-    where: { id: input.id },
-    data: {
-      startTime: input.startTime,
-      recalls: input.recalls,
-    },
-    include: {
-      fleetSettings: {
-        include: {
-          boats: true,
-          classFlag: true,
-          preparatoryFlag: true,
+async function assertOwnsFleetSettings(auth: AuthInfo, id: string) {
+  const settings = await prisma.fleetSettings.findUnique({
+    where: { id },
+    select: { seriesId: true },
+  });
+  if (!settings) {
+    throw new ORPCError("NOT_FOUND", { message: "Fleet not found" });
+  }
+  await assertOwnsSeries(auth, settings.seriesId);
+}
+
+export const fleet_update = authed.fleet.update.handler(
+  async ({ input, context }) => {
+    await assertCanRunRace(
+      context.auth,
+      await findFleetRaceAccess(input.id),
+      "Fleet",
+    );
+    const updatedFleet = await prisma.fleet.update({
+      where: { id: input.id },
+      data: {
+        startTime: input.startTime,
+        recalls: input.recalls,
+      },
+      include: {
+        fleetSettings: {
+          include: {
+            boats: true,
+            classFlag: true,
+            preparatoryFlag: true,
+          },
         },
       },
-    },
-  });
-  if (updatedFleet) {
-    return updatedFleet;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+    });
+    if (updatedFleet) {
+      return updatedFleet;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const createFleetSettings = os.fleet.settings.create
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    const clubId = session?.session.activeOrganizationId as string;
+export const createFleetSettings = authed.fleet.settings.create.handler(
+  async ({ input, context }) => {
+    const clubId = requireOrg(context.auth);
+    await assertOwnsSeries(context.auth, input.seriesId);
     const orgData = await prisma.orgData.findUnique({
       where: {
         organizationId: clubId,
@@ -155,9 +170,10 @@ export const createFleetSettings = os.fleet.settings.create
     } else {
       throw new ORPCError("BAD_REQUEST");
     }
-  });
+  },
+);
 
-export const fleet_settings_find = os.fleet.settings.find.handler(
+export const fleet_settings_find = base.fleet.settings.find.handler(
   async ({ input }) => {
     const fleetSettings = await prisma.fleetSettings.findMany({
       where: {
@@ -173,8 +189,9 @@ export const fleet_settings_find = os.fleet.settings.find.handler(
   },
 );
 
-export const fleet_settings_delete = os.fleet.settings.delete.handler(
-  async ({ input }) => {
+export const fleet_settings_delete = authed.fleet.settings.delete.handler(
+  async ({ input, context }) => {
+    await assertOwnsFleetSettings(context.auth, input.fleetSettingsId);
     const deletedFleetSettings = await prisma.fleetSettings.delete({
       where: { id: input.fleetSettingsId },
     });
@@ -186,8 +203,9 @@ export const fleet_settings_delete = os.fleet.settings.delete.handler(
   },
 );
 
-export const fleet_settings_update = os.fleet.settings.update.handler(
-  async ({ input }) => {
+export const fleet_settings_update = authed.fleet.settings.update.handler(
+  async ({ input, context }) => {
+    await assertOwnsFleetSettings(context.auth, input.id);
     const updatedFleetSettings = await prisma.fleetSettings.update({
       where: { id: input.id },
       data: {
@@ -225,7 +243,7 @@ export const fleet_settings_update = os.fleet.settings.update.handler(
   },
 );
 
-export const fleet_find = os.fleet.find.handler(async ({ input }) => {
+export const fleet_find = base.fleet.find.handler(async ({ input }) => {
   const fleet = await findFleet(input.fleetId);
   if (fleet) {
     return fleet;
@@ -234,7 +252,7 @@ export const fleet_find = os.fleet.find.handler(async ({ input }) => {
   }
 });
 
-export const fleet_export_results = os.fleet.exportResults.handler(
+export const fleet_export_results = base.fleet.exportResults.handler(
   async ({ input }) => {
     const fleet = await findFleetandRace(input.fleetId);
     if (fleet == undefined || fleet == null) {

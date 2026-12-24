@@ -1,10 +1,9 @@
 import prisma from "@sailviz/db";
 import dayjs from "dayjs";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
+import { ORPCError } from "@orpc/server";
+import { assertOrgOwns, authed, base, type AuthInfo } from "../orpc";
+import { assertCanRunRace, findRaceAccess, isDemoSeries } from "../raceAccess";
 import * as Types from "@sailviz/types";
-
-const os = implement(ORPCcontract);
 
 export async function findTodaysRace(orgId: string) {
   var result = await prisma.race.findMany({
@@ -295,199 +294,211 @@ export async function countRaces(
   return result;
 }
 
-export const updateRace = os.race.update.handler(async ({ input }) => {
-  const updatedRace = await prisma.race.update({
-    where: { id: input.id },
-    data: {
-      Duties: input.Duties,
-      Time: input.Time,
-      Type: input.Type,
-      sequenceStartTime: input.sequenceStartTime,
-      trackableEventId: input.trackableEventId,
-    },
-    include: {
-      series: {
-        include: {
-          tags: true,
-        },
+export const updateRace = authed.race.update.handler(
+  async ({ input, context }) => {
+    await assertCanRunRace(context.auth, await findRaceAccess(input.id));
+    const updatedRace = await prisma.race.update({
+      where: { id: input.id },
+      data: {
+        Duties: input.Duties,
+        Time: input.Time,
+        Type: input.Type,
+        sequenceStartTime: input.sequenceStartTime,
+        trackableEventId: input.trackableEventId,
       },
-      fleets: {
-        include: {
-          fleetSettings: {
-            include: {
-              boats: true,
-              classFlag: true,
-              preparatoryFlag: true,
+      include: {
+        series: {
+          include: {
+            tags: true,
+          },
+        },
+        fleets: {
+          include: {
+            fleetSettings: {
+              include: {
+                boats: true,
+                classFlag: true,
+                preparatoryFlag: true,
+              },
             },
           },
         },
       },
-    },
-  });
-  if (updatedRace) {
-    return updatedRace;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+    });
+    if (updatedRace) {
+      return updatedRace;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const race_delete = os.race.delete.handler(async ({ input }) => {
-  const deletedRace = await prisma.race.delete({
-    where: { id: input.id },
-    include: {
-      fleets: {
-        include: {
-          fleetSettings: {
-            include: {
-              classFlag: true,
-              preparatoryFlag: true,
-              boats: true,
+export const race_delete = authed.race.delete.handler(
+  async ({ input, context }) => {
+    const race = await findRaceAccess(input.id);
+    assertOrgOwns(context.auth, race?.series.orgId, "Race");
+    const deletedRace = await prisma.race.delete({
+      where: { id: input.id },
+      include: {
+        fleets: {
+          include: {
+            fleetSettings: {
+              include: {
+                classFlag: true,
+                preparatoryFlag: true,
+                boats: true,
+              },
             },
           },
         },
-      },
-      series: {
-        include: {
-          tags: true,
+        series: {
+          include: {
+            tags: true,
+          },
         },
       },
-    },
-  });
-  if (deletedRace) {
-    return deletedRace;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+    });
+    if (deletedRace) {
+      return deletedRace;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const race_today = os.race.today.handler(async ({ input }) => {
+export const race_today = base.race.today.handler(async ({ input }) => {
   const races = await findTodaysRace(input.orgId);
   return races;
 });
 
-export const race_create = os.race.create.handler(async ({ input }) => {
-  const series = await prisma.series.findUnique({
-    where: { id: input.seriesId },
-  });
-  if (!series) {
-    throw new ORPCError("Series not found");
-  }
-  const club = await prisma.organization.findUnique({
-    where: { id: series.orgId },
-    include: {
-      orgData: true,
-    },
-  });
-
-  if (!club) {
-    throw new ORPCError("Club not found");
-  }
-
-  let duties = await prisma.duties.findMany({
-    where: { orgDataId: club.orgData!.id },
-  });
-  //create json with key value pairs of duty name and duty id
-  let dutiesJson: { [key: string]: string } = {};
-  duties.forEach((d) => {
-    dutiesJson[d.name] = "";
-  });
-
-  var races: Types.RaceType[] = await prisma.race.findMany({
-    where: {
-      seriesId: input.seriesId,
-    },
-    include: {
-      series: {
-        include: {
-          tags: true,
-        },
+export const race_create = authed.race.create.handler(
+  async ({ input, context }) => {
+    const series = await prisma.series.findUnique({
+      where: { id: input.seriesId },
+    });
+    if (!series) {
+      throw new ORPCError("NOT_FOUND", { message: "Series not found" });
+    }
+    if (!(await isDemoSeries(series.id))) {
+      assertOrgOwns(context.auth, series.orgId, "Series");
+    }
+    const club = await prisma.organization.findUnique({
+      where: { id: series.orgId },
+      include: {
+        orgData: true,
       },
-      fleets: {
-        include: {
-          fleetSettings: {
-            include: {
-              classFlag: true,
-              preparatoryFlag: true,
-              boats: true,
+    });
+
+    if (!club) {
+      throw new ORPCError("Club not found");
+    }
+
+    let duties = await prisma.duties.findMany({
+      where: { orgDataId: club.orgData!.id },
+    });
+    //create json with key value pairs of duty name and duty id
+    let dutiesJson: { [key: string]: string } = {};
+    duties.forEach((d) => {
+      dutiesJson[d.name] = "";
+    });
+
+    var races: Types.RaceType[] = await prisma.race.findMany({
+      where: {
+        seriesId: input.seriesId,
+      },
+      include: {
+        series: {
+          include: {
+            tags: true,
+          },
+        },
+        fleets: {
+          include: {
+            fleetSettings: {
+              include: {
+                classFlag: true,
+                preparatoryFlag: true,
+                boats: true,
+              },
             },
           },
         },
       },
-    },
-  });
-  var number = 1;
-  //this numbers the race with the lowest number that is not being used.
-  while (races.some((object) => object.number === number)) {
-    number++;
-  }
+    });
+    var number = 1;
+    //this numbers the race with the lowest number that is not being used.
+    while (races.some((object) => object.number === number)) {
+      number++;
+    }
 
-  const newRace = await prisma.race.create({
-    data: {
-      number: number,
-      Time: dayjs().format("YYYY-MM-DD HH:mm:ss.SSS"),
-      Type: "Handicap",
-      Duties: dutiesJson,
-      series: {
-        connect: {
-          id: input.seriesId,
-        },
-      },
-    },
-    include: {
-      series: {
-        include: {
-          tags: true,
-        },
-      },
-      fleets: {
-        include: {
-          fleetSettings: true,
-        },
-      },
-    },
-  });
-  var fleets = await prisma.fleetSettings.findMany({
-    where: {
-      seriesId: input.seriesId,
-    },
-  });
-  console.log("fleets in series:");
-  console.log(fleets);
-  // create fleet for each fleet setting
-  await Promise.all(
-    fleets.map(async (fleet) => {
-      console.log("creating fleet for fleet setting: " + fleet.id);
-      const newFleet = await prisma.fleet.create({
-        data: {
-          startTime: 0,
-          fleetSettings: {
-            connect: {
-              id: fleet.id,
-            },
-          },
-          race: {
-            connect: {
-              id: newRace.id,
-            },
+    const newRace = await prisma.race.create({
+      data: {
+        number: number,
+        Time: dayjs().format("YYYY-MM-DD HH:mm:ss.SSS"),
+        Type: "Handicap",
+        Duties: dutiesJson,
+        series: {
+          connect: {
+            id: input.seriesId,
           },
         },
-      });
-      console.log("created fleet: ");
-      console.log(newFleet);
-    }),
-  );
+      },
+      include: {
+        series: {
+          include: {
+            tags: true,
+          },
+        },
+        fleets: {
+          include: {
+            fleetSettings: true,
+          },
+        },
+      },
+    });
+    var fleets = await prisma.fleetSettings.findMany({
+      where: {
+        seriesId: input.seriesId,
+      },
+    });
+    console.log("fleets in series:");
+    console.log(fleets);
+    // create fleet for each fleet setting
+    await Promise.all(
+      fleets.map(async (fleet) => {
+        console.log("creating fleet for fleet setting: " + fleet.id);
+        const newFleet = await prisma.fleet.create({
+          data: {
+            startTime: 0,
+            fleetSettings: {
+              connect: {
+                id: fleet.id,
+              },
+            },
+            race: {
+              connect: {
+                id: newRace.id,
+              },
+            },
+          },
+        });
+        console.log("created fleet: ");
+        console.log(newFleet);
+      }),
+    );
 
-  const race = await findRace(newRace.id);
-  console.log(race);
+    const race = await findRace(newRace.id);
+    console.log(race);
 
-  if (race) {
-    return race as Types.RaceType;
-  } else {
-    throw new ORPCError("BAD_REQUEST");
-  }
-});
+    if (race) {
+      return race as Types.RaceType;
+    } else {
+      throw new ORPCError("BAD_REQUEST");
+    }
+  },
+);
 
-export const race_org = os.race.org.handler(async ({ input }) => {
+export const race_org = base.race.org.handler(async ({ input }) => {
   const races = await prisma.race.findMany({
     skip: (input.page - 1) * input.pageSize,
     take: input.pageSize,
@@ -534,7 +545,7 @@ export const race_org = os.race.org.handler(async ({ input }) => {
   return { races, count };
 });
 
-export const race_find = os.race.find.handler(async ({ input }) => {
+export const race_find = base.race.find.handler(async ({ input }) => {
   const race = await findRace(input.raceId);
   if (race) {
     return race as Types.RaceType;
@@ -543,31 +554,55 @@ export const race_find = os.race.find.handler(async ({ input }) => {
   }
 });
 
-export const race_course_add = os.race.course.add.handler(async ({ input }) => {
-  const newCourseBuoy = await prisma.courseBuoy.create({
-    data: {
-      side: input.side,
-      order: input.order,
-      buoy: {
-        connect: {
-          id: input.buoyId,
-        },
-      },
-      race: {
-        connect: {
-          id: input.raceId,
-        },
-      },
-    },
-    include: {
-      buoy: true,
-    },
+// A course can only use the club's own buoys.
+async function assertOwnsBuoy(auth: AuthInfo, buoyId: string) {
+  const buoy = await prisma.buoy.findUnique({
+    where: { id: buoyId },
+    select: { orgId: true },
   });
-  return newCourseBuoy;
-});
+  assertOrgOwns(auth, buoy?.orgId, "Buoy");
+}
 
-export const race_course_update = os.race.course.update.handler(
-  async ({ input }) => {
+async function assertOwnsCourseBuoy(auth: AuthInfo, courseBuoyId: string) {
+  const courseBuoy = await prisma.courseBuoy.findUnique({
+    where: { id: courseBuoyId },
+    select: { race: { select: { series: { select: { orgId: true } } } } },
+  });
+  assertOrgOwns(auth, courseBuoy?.race.series.orgId, "Course buoy");
+}
+
+export const race_course_add = authed.race.course.add.handler(
+  async ({ input, context }) => {
+    const race = await findRaceAccess(input.raceId);
+    assertOrgOwns(context.auth, race?.series.orgId, "Race");
+    await assertOwnsBuoy(context.auth, input.buoyId);
+    const newCourseBuoy = await prisma.courseBuoy.create({
+      data: {
+        side: input.side,
+        order: input.order,
+        buoy: {
+          connect: {
+            id: input.buoyId,
+          },
+        },
+        race: {
+          connect: {
+            id: input.raceId,
+          },
+        },
+      },
+      include: {
+        buoy: true,
+      },
+    });
+    return newCourseBuoy;
+  },
+);
+
+export const race_course_update = authed.race.course.update.handler(
+  async ({ input, context }) => {
+    await assertOwnsCourseBuoy(context.auth, input.id);
+    await assertOwnsBuoy(context.auth, input.buoy.id);
     const updatedCourseBuoy = await prisma.courseBuoy.update({
       where: {
         id: input.id,
@@ -589,8 +624,9 @@ export const race_course_update = os.race.course.update.handler(
   },
 );
 
-export const race_course_delete = os.race.course.delete.handler(
-  async ({ input }) => {
+export const race_course_delete = authed.race.course.delete.handler(
+  async ({ input, context }) => {
+    await assertOwnsCourseBuoy(context.auth, input.courseBuoyId);
     const deletedCourseBuoy = await prisma.courseBuoy.delete({
       where: {
         id: input.courseBuoyId,

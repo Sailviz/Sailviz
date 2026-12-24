@@ -1,10 +1,8 @@
 import prisma from "@sailviz/db";
 import * as Types from "@sailviz/types";
-import { implement, ORPCError } from "@orpc/server";
-import { ORPCcontract } from "../contract";
-import { authMiddleware } from "../middleware";
+import { ORPCError } from "@orpc/server";
+import { authed } from "../orpc";
 import { Middleware } from "better-auth";
-const os = implement(ORPCcontract);
 
 export async function updateUserById(
   user: Types.UserType,
@@ -38,56 +36,39 @@ export async function deleteUserById(userId: string): Promise<Types.UserType> {
   return deletedUser as Types.UserType;
 }
 
-export const user_create = os.user.create
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const user_create = authed.user.create.handler(
+  async ({ input, context }) => {
     const newUser = await createUser();
     if (!newUser) {
       throw new ORPCError("BAD_REQUEST", { message: "Could not create user" });
     }
     return newUser;
-  });
+  },
+);
 
-export const user_update = os.user.update
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const user_update = authed.user.update.handler(
+  async ({ input, context }) => {
     const updatedUser = await updateUserById(input);
     if (!updatedUser) {
       throw new ORPCError("BAD_REQUEST", { message: "Could not update user" });
     }
     return updatedUser;
-  });
+  },
+);
 
-export const user_delete = os.user.delete
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const user_delete = authed.user.delete.handler(
+  async ({ input, context }) => {
     const deletedUser = await deleteUserById(input.id);
     if (!deletedUser) {
       throw new ORPCError("BAD_REQUEST", { message: "Could not delete user" });
     }
     return deletedUser;
-  });
+  },
+);
 
-export const user_addFavourite = os.user.addFavourite
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_addFavourite = authed.user.addFavourite.handler(
+  async ({ input, context }) => {
+    const { userId } = context.auth;
     const orgId = input.orgId;
     const existingFavourite = await prisma.userFavouriteOrgs.findFirst({
       where: {
@@ -106,16 +87,12 @@ export const user_addFavourite = os.user.addFavourite
         orgId,
       },
     });
-  });
+  },
+);
 
-export const user_removeFavourite = os.user.removeFavourite
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_removeFavourite = authed.user.removeFavourite.handler(
+  async ({ input, context }) => {
+    const { userId } = context.auth;
     const orgId = input.orgId;
     const existingFavourite = await prisma.userFavouriteOrgs.findFirst({
       where: {
@@ -133,16 +110,12 @@ export const user_removeFavourite = os.user.removeFavourite
         id: existingFavourite.id,
       },
     });
-  });
+  },
+);
 
-export const user_results_all = os.user.results.all
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_results_all = authed.user.results.all.handler(
+  async ({ context, input }) => {
+    const { userId } = context.auth;
     const results = await prisma.result.findMany({
       where: {
         userId,
@@ -189,14 +162,13 @@ export const user_results_all = os.user.results.all
       },
     });
     return { resultCount: count, results: races as Types.RaceType[] };
-  });
+  },
+);
 
-export const user_signOnProfile_create = os.user.signOnProfile.create
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
+export const user_signOnProfile_create =
+  authed.user.signOnProfile.create.handler(async ({ context, input }) => {
     console.log("Creating sign-on profile with input:", input);
-    const session = context.session as any;
-    const userId = session.user.id;
+    const { userId } = context.auth;
     const newSignOnProfile = await prisma.signOnProfile.create({
       data: {
         user: {
@@ -224,13 +196,8 @@ export const user_signOnProfile_create = os.user.signOnProfile.create
     }
     return newSignOnProfile as Types.SignOnProfile;
   });
-export const user_signOnProfile_update = os.user.signOnProfile.update
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const user_signOnProfile_update =
+  authed.user.signOnProfile.update.handler(async ({ input, context }) => {
     const updatedUserProfile = await prisma.signOnProfile.update({
       where: { id: input.id },
       data: {
@@ -255,13 +222,8 @@ export const user_signOnProfile_update = os.user.signOnProfile.update
     return updatedUserProfile as Types.SignOnProfile;
   });
 
-export const user_signOnProfile_delete = os.user.signOnProfile.delete
-  .use(authMiddleware)
-  .handler(async ({ input, context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
+export const user_signOnProfile_delete =
+  authed.user.signOnProfile.delete.handler(async ({ input, context }) => {
     const deletedUserProfile = await prisma.signOnProfile.delete({
       where: { id: input.id },
       include: {
@@ -276,14 +238,9 @@ export const user_signOnProfile_delete = os.user.signOnProfile.delete
     return deletedUserProfile as Types.SignOnProfile;
   });
 
-export const user_signOnProfile_all = os.user.signOnProfile.all
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_signOnProfile_all = authed.user.signOnProfile.all.handler(
+  async ({ context }) => {
+    const { userId } = context.auth;
     const profiles = await prisma.signOnProfile.findMany({
       where: {
         userId,
@@ -293,16 +250,12 @@ export const user_signOnProfile_all = os.user.signOnProfile.all
       },
     });
     return profiles as Types.SignOnProfile[];
-  });
+  },
+);
 
-export const user_favouriteOrgs = os.user.favouriteOrgs
-  .use(authMiddleware)
-  .handler(async ({ context }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_favouriteOrgs = authed.user.favouriteOrgs.handler(
+  async ({ context }) => {
+    const { userId } = context.auth;
     const favouriteOrgs = await prisma.userFavouriteOrgs.findMany({
       where: {
         userId,
@@ -324,16 +277,12 @@ export const user_favouriteOrgs = os.user.favouriteOrgs
       },
     });
     return favouriteOrgs as Types.userFavouriteOrgsType[];
-  });
+  },
+);
 
-export const user_feed_get = os.user.feed.get
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_feed_get = authed.user.feed.get.handler(
+  async ({ context, input }) => {
+    const { userId } = context.auth;
     const cursor = input.cursor || null;
 
     const following = await prisma.follow.findMany({
@@ -377,16 +326,12 @@ export const user_feed_get = os.user.feed.get
     });
 
     return activities;
-  });
+  },
+);
 
-export const user_activities_all = os.user.activities.all
-  .use(authMiddleware)
-  .handler(async ({ context, input }) => {
-    const session = context.session as any;
-    if (!session || !session.user) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-    }
-    const userId = session.user.id;
+export const user_activities_all = authed.user.activities.all.handler(
+  async ({ context, input }) => {
+    const { userId } = context.auth;
     const activities = await prisma.activity.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
@@ -413,4 +358,5 @@ export const user_activities_all = os.user.activities.all
     });
 
     return { activities, activityCount };
-  });
+  },
+);
