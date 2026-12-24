@@ -190,7 +190,7 @@ const FleetHandicapResultsTable = ({ fleetId, editable, advancedEdit, showTime }
                         <MapPin />
                     </Button>
                 )
-            } else if (!('error' in session)) {
+            } else if (session && !('error' in session)) {
                 if (props.row.original.userId == session.user.id && race?.trackableEventId != null) {
                     return (
                         <div className='flex flex-row'>
