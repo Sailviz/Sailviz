@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/Login'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ClubIndexRouteImport } from './routes/club/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
@@ -70,6 +71,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/Login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRouteRoute = AdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -81,9 +87,9 @@ const ClubIndexRoute = ClubIndexRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
-  id: '/admin/',
-  path: '/admin/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const SignOnIndexRoute = SignOnIndexRouteImport.update({
   id: '/SignOn/',
@@ -121,14 +127,14 @@ const AutoLoginUUIDRoute = AutoLoginUUIDRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminFlagsRoute = AdminFlagsRouteImport.update({
-  id: '/admin/flags',
-  path: '/admin/flags',
-  getParentRoute: () => rootRouteImport,
+  id: '/flags',
+  path: '/flags',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminBoatsRoute = AdminBoatsRouteImport.update({
-  id: '/admin/boats',
-  path: '/admin/boats',
-  getParentRoute: () => rootRouteImport,
+  id: '/boats',
+  path: '/boats',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const PRaceRaceIdRoute = PRaceRaceIdRouteImport.update({
   id: '/PRace/$raceId',
@@ -166,9 +172,9 @@ const ClubOrgNameIndexRoute = ClubOrgNameIndexRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminClubsIndexRoute = AdminClubsIndexRouteImport.update({
-  id: '/admin/clubs/',
-  path: '/admin/clubs/',
-  getParentRoute: () => rootRouteImport,
+  id: '/clubs/',
+  path: '/clubs/',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const SignOnGuideIndexRoute = SignOnGuideIndexRouteImport.update({
   id: '/SignOn/Guide/',
@@ -228,14 +234,14 @@ const DashboardBoatsIndexRoute = DashboardBoatsIndexRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminSettingsDemoRoute = AdminSettingsDemoRouteImport.update({
-  id: '/admin/settings/demo',
-  path: '/admin/settings/demo',
-  getParentRoute: () => rootRouteImport,
+  id: '/settings/demo',
+  path: '/settings/demo',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminClubsOrgIdRoute = AdminClubsOrgIdRouteImport.update({
-  id: '/admin/clubs/$orgId',
-  path: '/admin/clubs/$orgId',
-  getParentRoute: () => rootRouteImport,
+  id: '/clubs/$orgId',
+  path: '/clubs/$orgId',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const SignOnSeriesSeriesIdRoute = SignOnSeriesSeriesIdRouteImport.update({
   id: '/SignOn/Series/$seriesId',
@@ -355,6 +361,7 @@ const DashboardMeClubOrgNameRaceRaceIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/Login': typeof LoginRoute
   '/Cast/$clubId': typeof CastClubIdRoute
   '/CastControl/$clubId': typeof CastControlClubIdRoute
@@ -371,7 +378,7 @@ export interface FileRoutesByFullPath {
   '/Pricing': typeof PricingIndexRoute
   '/Register': typeof RegisterIndexRoute
   '/SignOn': typeof SignOnIndexRoute
-  '/admin': typeof AdminIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/club': typeof ClubIndexRoute
   '/Dashboard/PrintPaperResults/$raceId': typeof DashboardPrintPaperResultsRaceIdRoute
   '/Dashboard/Race/$raceId': typeof DashboardRaceRaceIdRoute
@@ -470,6 +477,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/Login': typeof LoginRoute
   '/Cast/$clubId': typeof CastClubIdRoute
   '/CastControl/$clubId': typeof CastControlClubIdRoute
@@ -529,6 +537,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/Login'
     | '/Cast/$clubId'
     | '/CastControl/$clubId'
@@ -545,7 +554,7 @@ export interface FileRouteTypes {
     | '/Pricing'
     | '/Register'
     | '/SignOn'
-    | '/admin'
+    | '/admin/'
     | '/club'
     | '/Dashboard/PrintPaperResults/$raceId'
     | '/Dashboard/Race/$raceId'
@@ -643,6 +652,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/Login'
     | '/Cast/$clubId'
     | '/CastControl/$clubId'
@@ -701,6 +711,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRouteRoute: typeof AdminRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   CastClubIdRoute: typeof CastClubIdRoute
   CastControlClubIdRoute: typeof CastControlClubIdRoute
@@ -708,8 +719,6 @@ export interface RootRouteChildren {
   DashboardHomeRoute: typeof DashboardHomeRoute
   HRaceRaceIdRoute: typeof HRaceRaceIdRoute
   PRaceRaceIdRoute: typeof PRaceRaceIdRoute
-  AdminBoatsRoute: typeof AdminBoatsRoute
-  AdminFlagsRoute: typeof AdminFlagsRoute
   AutoLoginUUIDRoute: typeof AutoLoginUUIDRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DemoIndexRoute: typeof DemoIndexRoute
@@ -717,7 +726,6 @@ export interface RootRouteChildren {
   PricingIndexRoute: typeof PricingIndexRoute
   RegisterIndexRoute: typeof RegisterIndexRoute
   SignOnIndexRoute: typeof SignOnIndexRoute
-  AdminIndexRoute: typeof AdminIndexRoute
   ClubIndexRoute: typeof ClubIndexRoute
   DashboardPrintPaperResultsRaceIdRoute: typeof DashboardPrintPaperResultsRaceIdRoute
   DashboardRaceRaceIdRoute: typeof DashboardRaceRaceIdRoute
@@ -729,8 +737,6 @@ export interface RootRouteChildren {
   DemoRaceRaceIdRoute: typeof DemoRaceRaceIdRoute
   SignOnRaceRaceIdRoute: typeof SignOnRaceRaceIdRoute
   SignOnSeriesSeriesIdRoute: typeof SignOnSeriesSeriesIdRoute
-  AdminClubsOrgIdRoute: typeof AdminClubsOrgIdRoute
-  AdminSettingsDemoRoute: typeof AdminSettingsDemoRoute
   DashboardBoatsIndexRoute: typeof DashboardBoatsIndexRoute
   DashboardClubIndexRoute: typeof DashboardClubIndexRoute
   DashboardDocumentationIndexRoute: typeof DashboardDocumentationIndexRoute
@@ -742,7 +748,6 @@ export interface RootRouteChildren {
   DashboardUsersIndexRoute: typeof DashboardUsersIndexRoute
   DashboardMeIndexRoute: typeof DashboardMeIndexRoute
   SignOnGuideIndexRoute: typeof SignOnGuideIndexRoute
-  AdminClubsIndexRoute: typeof AdminClubsIndexRoute
   ClubOrgNameIndexRoute: typeof ClubOrgNameIndexRoute
   DashboardMeActivityActivityIdRoute: typeof DashboardMeActivityActivityIdRoute
   DashboardMeRaceRaceIdRoute: typeof DashboardMeRaceRaceIdRoute
@@ -766,6 +771,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -782,10 +794,10 @@ declare module '@tanstack/react-router' {
     }
     '/admin/': {
       id: '/admin/'
-      path: '/admin'
-      fullPath: '/admin'
+      path: '/'
+      fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/SignOn/': {
       id: '/SignOn/'
@@ -838,17 +850,17 @@ declare module '@tanstack/react-router' {
     }
     '/admin/flags': {
       id: '/admin/flags'
-      path: '/admin/flags'
+      path: '/flags'
       fullPath: '/admin/flags'
       preLoaderRoute: typeof AdminFlagsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/boats': {
       id: '/admin/boats'
-      path: '/admin/boats'
+      path: '/boats'
       fullPath: '/admin/boats'
       preLoaderRoute: typeof AdminBoatsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/PRace/$raceId': {
       id: '/PRace/$raceId'
@@ -901,10 +913,10 @@ declare module '@tanstack/react-router' {
     }
     '/admin/clubs/': {
       id: '/admin/clubs/'
-      path: '/admin/clubs'
+      path: '/clubs'
       fullPath: '/admin/clubs'
       preLoaderRoute: typeof AdminClubsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/SignOn/Guide/': {
       id: '/SignOn/Guide/'
@@ -985,17 +997,17 @@ declare module '@tanstack/react-router' {
     }
     '/admin/settings/demo': {
       id: '/admin/settings/demo'
-      path: '/admin/settings/demo'
+      path: '/settings/demo'
       fullPath: '/admin/settings/demo'
       preLoaderRoute: typeof AdminSettingsDemoRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/clubs/$orgId': {
       id: '/admin/clubs/$orgId'
-      path: '/admin/clubs/$orgId'
+      path: '/clubs/$orgId'
       fullPath: '/admin/clubs/$orgId'
       preLoaderRoute: typeof AdminClubsOrgIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/SignOn/Series/$seriesId': {
       id: '/SignOn/Series/$seriesId'
@@ -1147,8 +1159,31 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteRouteChildren {
+  AdminBoatsRoute: typeof AdminBoatsRoute
+  AdminFlagsRoute: typeof AdminFlagsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminClubsOrgIdRoute: typeof AdminClubsOrgIdRoute
+  AdminSettingsDemoRoute: typeof AdminSettingsDemoRoute
+  AdminClubsIndexRoute: typeof AdminClubsIndexRoute
+}
+
+const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminBoatsRoute: AdminBoatsRoute,
+  AdminFlagsRoute: AdminFlagsRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  AdminClubsOrgIdRoute: AdminClubsOrgIdRoute,
+  AdminSettingsDemoRoute: AdminSettingsDemoRoute,
+  AdminClubsIndexRoute: AdminClubsIndexRoute,
+}
+
+const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
+  AdminRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRouteRoute: AdminRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   CastClubIdRoute: CastClubIdRoute,
   CastControlClubIdRoute: CastControlClubIdRoute,
@@ -1156,8 +1191,6 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardHomeRoute: DashboardHomeRoute,
   HRaceRaceIdRoute: HRaceRaceIdRoute,
   PRaceRaceIdRoute: PRaceRaceIdRoute,
-  AdminBoatsRoute: AdminBoatsRoute,
-  AdminFlagsRoute: AdminFlagsRoute,
   AutoLoginUUIDRoute: AutoLoginUUIDRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DemoIndexRoute: DemoIndexRoute,
@@ -1165,7 +1198,6 @@ const rootRouteChildren: RootRouteChildren = {
   PricingIndexRoute: PricingIndexRoute,
   RegisterIndexRoute: RegisterIndexRoute,
   SignOnIndexRoute: SignOnIndexRoute,
-  AdminIndexRoute: AdminIndexRoute,
   ClubIndexRoute: ClubIndexRoute,
   DashboardPrintPaperResultsRaceIdRoute: DashboardPrintPaperResultsRaceIdRoute,
   DashboardRaceRaceIdRoute: DashboardRaceRaceIdRoute,
@@ -1177,8 +1209,6 @@ const rootRouteChildren: RootRouteChildren = {
   DemoRaceRaceIdRoute: DemoRaceRaceIdRoute,
   SignOnRaceRaceIdRoute: SignOnRaceRaceIdRoute,
   SignOnSeriesSeriesIdRoute: SignOnSeriesSeriesIdRoute,
-  AdminClubsOrgIdRoute: AdminClubsOrgIdRoute,
-  AdminSettingsDemoRoute: AdminSettingsDemoRoute,
   DashboardBoatsIndexRoute: DashboardBoatsIndexRoute,
   DashboardClubIndexRoute: DashboardClubIndexRoute,
   DashboardDocumentationIndexRoute: DashboardDocumentationIndexRoute,
@@ -1190,7 +1220,6 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardUsersIndexRoute: DashboardUsersIndexRoute,
   DashboardMeIndexRoute: DashboardMeIndexRoute,
   SignOnGuideIndexRoute: SignOnGuideIndexRoute,
-  AdminClubsIndexRoute: AdminClubsIndexRoute,
   ClubOrgNameIndexRoute: ClubOrgNameIndexRoute,
   DashboardMeActivityActivityIdRoute: DashboardMeActivityActivityIdRoute,
   DashboardMeRaceRaceIdRoute: DashboardMeRaceRaceIdRoute,

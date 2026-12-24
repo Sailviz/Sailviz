@@ -67,6 +67,7 @@ export const navCollections: NavCollection[] = [
     },
     {
         title: 'Admin',
+        ownerOnly: true,
         items: [
             {
                 title: 'Settings',

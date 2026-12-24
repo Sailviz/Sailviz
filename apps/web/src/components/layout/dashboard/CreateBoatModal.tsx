@@ -6,8 +6,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
 import * as Types from '@sailviz/types'
 
-export default function CreateBoatDialog() {
-    const createBoatMutation = useMutation(orpcClient.boat.standard.create.mutationOptions())
+// custom: the club's own boat. Otherwise a standard boat, which only platform admins can add.
+export default function CreateBoatDialog({ custom }: { custom: boolean }) {
+    const createClubBoatMutation = useMutation(orpcClient.boat.org.create.mutationOptions())
+    const createStandardBoatMutation = useMutation(orpcClient.boat.standard.create.mutationOptions())
+    const createBoatMutation = custom ? createClubBoatMutation : createStandardBoatMutation
     const queryClient = useQueryClient()
 
     const [boatName, setBoatName] = useState('')
@@ -23,7 +26,7 @@ export default function CreateBoatDialog() {
             py: boat.py
         })
         queryClient.invalidateQueries({
-            queryKey: orpcClient.boat.standard.all.key({ type: 'query' })
+            queryKey: (custom ? orpcClient.boat.org.session : orpcClient.boat.standard.all).key({ type: 'query' })
         })
         setOpen(false)
     }
@@ -46,7 +49,7 @@ export default function CreateBoatDialog() {
                 <Button>Create New Boat</Button>
             </DialogTrigger>
             <DialogContent className='max-w-8/12'>
-                <DialogHeader className='flex flex-col gap-1'>Edit Boat</DialogHeader>
+                <DialogHeader className='flex flex-col gap-1'>New Boat</DialogHeader>
                 <div className='flex w-full'>
                     <div className='flex flex-col px-6 w-full'>
                         <p className='text-2xl font-bold'>Name</p>

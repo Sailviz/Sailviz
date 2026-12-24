@@ -9,10 +9,6 @@ export const Route = createFileRoute('/Dashboard/')({
         }
 
         console.log(session)
-        if (session.session.activeOrganizationId === 'admin-id') {
-            throw redirect({ to: '/admin' })
-        } else {
-            throw redirect({ to: '/dashboard/home' })
-        }
+        throw redirect({ to: '/dashboard/home' })
     }
 })

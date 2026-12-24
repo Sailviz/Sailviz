@@ -20,6 +20,7 @@ import {
 } from "./routes/series";
 import {
   boat_org_all,
+  boat_org_create,
   boat_org_delete,
   boat_org_session,
   boat_org_update,
@@ -215,6 +216,7 @@ export const mainRouter = base.router({
     org: {
       session: boat_org_session,
       all: boat_org_all,
+      create: boat_org_create,
       update: boat_org_update,
       delete: boat_org_delete,
     },

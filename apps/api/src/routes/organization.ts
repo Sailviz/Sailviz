@@ -1,6 +1,13 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { authed, base, requireOrg } from "../orpc";
+import {
+  adminOnly,
+  assertOrgOwns,
+  authed,
+  base,
+  requireOrg,
+  requireOrgOwner,
+} from "../orpc";
 import { createStripeCustomer } from "./stripe";
 import * as Types from "@sailviz/types";
 
@@ -24,14 +31,6 @@ export async function getOrg(orgId: string) {
   return org as Types.Org; //have to do unknown as settings isn't typed in db
 }
 
-export async function updateOrgById(input: any) {
-  const org = await prisma.organization.update({
-    where: { id: input.id },
-    data: input,
-  });
-  return org as Types.Org;
-}
-
 export const org_all = base.organization.all.handler(async ({ input }) => {
   const orgs = await prisma.organization.findMany({
     omit: {
@@ -44,7 +43,7 @@ export const org_all = base.organization.all.handler(async ({ input }) => {
   return filteredOrgs as Types.Org[];
 });
 
-export const org_create = base.organization.create.handler(
+export const org_create = adminOnly.organization.create.handler(
   async ({ input }) => {
     //create a new org with default settings
     const newOrg = await prisma.organization.create({
@@ -93,7 +92,7 @@ export const org_name = base.organization.name.handler(async ({ input }) => {
 });
 
 export const org_findByStripeCustomerId =
-  base.organization.findByStripeCustomerId.handler(async ({ input }) => {
+  adminOnly.organization.findByStripeCustomerId.handler(async ({ input }) => {
     const org = await prisma.organization.findFirst({
       where: { stripeCustomerId: input.stripeCustomerId },
     });
@@ -116,19 +115,27 @@ export const org_session = authed.organization.session.handler(
   },
 );
 
-export const org_update = authed.organization.update.handler(
-  async ({ input, context }) => {
-    const updatedClub = updateOrgById(input);
-    if (!updatedClub) {
-      throw new ORPCError("BAD_REQUEST", { message: "Could not update club" });
-    }
-    return updatedClub;
+// The name is part of the club's public page addresses, so only platform admins
+// can change it. Clubs change their own settings through orgData.update.
+export const org_update = adminOnly.organization.update.handler(
+  async ({ input }) => {
+    const updatedClub = await prisma.organization.update({
+      where: { id: input.id },
+      data: { name: input.name, slug: input.slug, logo: input.logo },
+    });
+    return updatedClub as Types.Org;
   },
 );
 
 // ORG DATA
-export const orgData_update = base.organization.orgData.update.handler(
-  async ({ input }) => {
+export const orgData_update = authed.organization.orgData.update.handler(
+  async ({ input, context }) => {
+    requireOrgOwner(context.auth);
+    const orgData = await prisma.orgData.findUnique({
+      where: { id: input.id },
+      select: { organizationId: true },
+    });
+    assertOrgOwns(context.auth, orgData?.organizationId, "Club settings");
     const updatedOrgData = await prisma.orgData.update({
       where: {
         id: input.id,
@@ -153,18 +160,12 @@ export const orgData_update = base.organization.orgData.update.handler(
 // DUTIES
 
 export const duty_create = authed.organization.duties.create.handler(
-  async ({ input, context }) => {
-    console.log("Creating duty with input:", input);
-    const org = await prisma.organization.findUnique({
-      where: { id: requireOrg(context.auth) },
-    });
-    console.log("orgDataId", org);
+  async ({ context }) => {
     const newDuty = await prisma.duties.create({
       data: {
+        // Found by club, because Organization.orgDataId isn't always filled in.
         orgData: {
-          connect: {
-            id: org?.orgDataId!,
-          },
+          connect: { organizationId: requireOrgOwner(context.auth) },
         },
         name: "Duty",
       },
@@ -176,8 +177,14 @@ export const duty_create = authed.organization.duties.create.handler(
   },
 );
 
-export const duty_update = base.organization.duties.update.handler(
-  async ({ input }) => {
+export const duty_update = authed.organization.duties.update.handler(
+  async ({ input, context }) => {
+    requireOrgOwner(context.auth);
+    const duty = await prisma.duties.findUnique({
+      where: { id: String(input?.id) },
+      select: { orgData: { select: { organizationId: true } } },
+    });
+    assertOrgOwns(context.auth, duty?.orgData.organizationId, "Duty");
     const updatedDuty = await prisma.duties.update({
       where: {
         id: input.id,

@@ -1,3 +1,4 @@
+import { OwnerOnly } from '@components/OwnerOnly'
 import { useState } from 'react'
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 import { PageSkeleton } from '@components/layout/PageSkeleton'
@@ -62,5 +63,9 @@ function Page() {
 }
 
 export const Route = createFileRoute('/Dashboard/Hardware/')({
-    component: Page
+    component: () => (
+        <OwnerOnly>
+            <Page />
+        </OwnerOnly>
+    )
 })

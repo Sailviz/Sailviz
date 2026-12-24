@@ -185,6 +185,15 @@ export const ORPCcontract = {
         .output(Types.StandardBoatSchema),
     },
     org: {
+      create: oc
+        .input(
+          z.object({
+            name: z.string(),
+            crew: z.number(),
+            py: z.number(),
+          }),
+        )
+        .output(Types.BoatSchema),
       session: oc.output(z.array(Types.BoatSchema)),
       all: oc
         .input(z.object({ orgId: z.string() }))
@@ -490,7 +499,8 @@ export const ORPCcontract = {
           search: z.string().nullable(),
         }),
       )
-      .output(Types.UserSchema.array()),
+      // Anyone logged in can search, so names only, not emails.
+      .output(Types.ReducedUserSchema.array()),
   },
   trackable: {
     participant: {

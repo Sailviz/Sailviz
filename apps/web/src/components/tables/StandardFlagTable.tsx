@@ -50,7 +50,7 @@ const StandardFlagTable = ({ allowEdit }: { allowEdit: boolean }) => {
 
     return (
         <div className='w-full'>
-            {allowEdit && <EditFlagDialog open={modalIsOpen} flag={modalData} onClose={() => setModalIsOpen(false)} />}
+            {allowEdit && <EditFlagDialog custom={false} open={modalIsOpen} flag={modalData} onClose={() => setModalIsOpen(false)} />}
             <div className='rounded-md border'>
                 <Table>
                     <TableHeader>

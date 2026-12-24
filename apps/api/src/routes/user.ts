@@ -1,18 +1,24 @@
 import prisma from "@sailviz/db";
 import * as Types from "@sailviz/types";
 import { ORPCError } from "@orpc/server";
-import { authed } from "../orpc";
-import { Middleware } from "better-auth";
+import { adminOnly, authed, type AuthInfo } from "../orpc";
 
-export async function updateUserById(
-  user: Types.UserType,
-): Promise<Types.UserType> {
-  const { id, ...updateData } = user;
-  const updatedUser = await prisma.user.update({
-    where: { id },
-    data: updateData as any,
+// People can only change their own account. Admins manage other accounts
+// through better-auth's admin calls.
+function assertOwnAccount(auth: AuthInfo, userId: string) {
+  if (userId !== auth.userId) {
+    throw new ORPCError("NOT_FOUND", { message: "User not found" });
+  }
+}
+
+async function assertOwnSignOnProfile(auth: AuthInfo, profileId: string) {
+  const profile = await prisma.signOnProfile.findUnique({
+    where: { id: profileId },
+    select: { userId: true },
   });
-  return updatedUser;
+  if (!profile || profile.userId !== auth.userId) {
+    throw new ORPCError("NOT_FOUND", { message: "Sign-on profile not found" });
+  }
 }
 
 async function createUser(): Promise<Types.UserType> {
@@ -29,14 +35,14 @@ async function createUser(): Promise<Types.UserType> {
   return newUser as Types.UserType;
 }
 
-export async function deleteUserById(userId: string): Promise<Types.UserType> {
+async function deleteUserById(userId: string): Promise<Types.UserType> {
   const deletedUser = await prisma.user.delete({
     where: { id: userId },
   });
   return deletedUser as Types.UserType;
 }
 
-export const user_create = authed.user.create.handler(
+export const user_create = adminOnly.user.create.handler(
   async ({ input, context }) => {
     const newUser = await createUser();
     if (!newUser) {
@@ -48,7 +54,17 @@ export const user_create = authed.user.create.handler(
 
 export const user_update = authed.user.update.handler(
   async ({ input, context }) => {
-    const updatedUser = await updateUserById(input);
+    assertOwnAccount(context.auth, input.id);
+    // The email isn't copied, because changing it here would skip better-auth's
+    // checks (it must be unique, and verified again).
+    const updatedUser = await prisma.user.update({
+      where: { id: input.id },
+      data: {
+        name: input.name,
+        startPage: input.startPage,
+        image: input.image,
+      },
+    });
     if (!updatedUser) {
       throw new ORPCError("BAD_REQUEST", { message: "Could not update user" });
     }
@@ -58,6 +74,7 @@ export const user_update = authed.user.update.handler(
 
 export const user_delete = authed.user.delete.handler(
   async ({ input, context }) => {
+    assertOwnAccount(context.auth, input.id);
     const deletedUser = await deleteUserById(input.id);
     if (!deletedUser) {
       throw new ORPCError("BAD_REQUEST", { message: "Could not delete user" });
@@ -198,6 +215,7 @@ export const user_signOnProfile_create =
   });
 export const user_signOnProfile_update =
   authed.user.signOnProfile.update.handler(async ({ input, context }) => {
+    await assertOwnSignOnProfile(context.auth, input.id);
     const updatedUserProfile = await prisma.signOnProfile.update({
       where: { id: input.id },
       data: {
@@ -224,6 +242,7 @@ export const user_signOnProfile_update =
 
 export const user_signOnProfile_delete =
   authed.user.signOnProfile.delete.handler(async ({ input, context }) => {
+    await assertOwnSignOnProfile(context.auth, input.id);
     const deletedUserProfile = await prisma.signOnProfile.delete({
       where: { id: input.id },
       include: {
@@ -287,7 +306,7 @@ export const user_feed_get = authed.user.feed.get.handler(
 
     const following = await prisma.follow.findMany({
       where: {
-        followerId: input.userId,
+        followerId: userId,
       },
       include: {
         following: true,

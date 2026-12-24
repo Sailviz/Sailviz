@@ -142,6 +142,8 @@ export const BoatSchema = z.object({
   crew: z.number(),
   py: z.number(),
   pursuitStartTime: z.number(),
+  // Set on a club's own boat, empty on a standard one.
+  orgId: z.string().nullable().optional(),
 });
 export type BoatType = z.infer<typeof BoatSchema>;
 
@@ -322,7 +324,9 @@ export type ActivityMark = z.infer<typeof ActivityMarkSchema>;
 export const LapAnalysisSchema = z.object({
   // How lap boundaries were found: start/finish line, first course mark, a mark inferred from the track, or not at all
   method: z.enum(["startLine", "courseMark", "inferredMark", "none"]),
-  mark: z.object({ name: z.string().nullable(), lat: z.number(), lon: z.number() }).nullable(),
+  mark: z
+    .object({ name: z.string().nullable(), lat: z.number(), lon: z.number() })
+    .nullable(),
   laps: z.array(ActivityLapSchema),
   // Course marks used, in course order (laps are timed at the first), and where they came from
   marks: z.array(ActivityMarkSchema).optional(),

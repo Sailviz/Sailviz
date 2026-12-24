@@ -1,3 +1,4 @@
+import { OwnerOnly } from '@components/OwnerOnly'
 import { PageSkeleton } from '@components/layout/PageSkeleton'
 import { Button } from '@components/ui/button'
 import { Card, CardContent } from '@components/ui/card'
@@ -53,5 +54,9 @@ function Page() {
 }
 
 export const Route = createFileRoute('/Dashboard/Subscription/')({
-    component: Page
+    component: () => (
+        <OwnerOnly>
+            <Page />
+        </OwnerOnly>
+    )
 })

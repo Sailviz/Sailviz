@@ -15,6 +15,8 @@ export interface AuthInfo {
   isAnonymous: boolean;
   // The session's active club, only if the user is still a member of it.
   orgId: string | null;
+  // The user's role in that club: owner or member.
+  orgRole: string | null;
 }
 
 // Public procedures start from here. The request headers come from the
@@ -37,7 +39,7 @@ export const authed = base.use(async ({ context, next }) => {
   const member = activeOrgId
     ? await prisma.member.findFirst({
         where: { organizationId: activeOrgId, userId: session.user.id },
-        select: { id: true },
+        select: { role: true },
       })
     : null;
 
@@ -45,8 +47,24 @@ export const authed = base.use(async ({ context, next }) => {
     userId: session.user.id,
     isAnonymous: session.user.isAnonymous === true,
     orgId: member ? activeOrgId : null,
+    orgRole: member?.role ?? null,
   };
   return next({ context: { auth: authInfo } });
+});
+
+// Platform admins only (better-auth's admin role), as in Trackable. The role is
+// read from the database because the session can be cached in the browser's
+// cookie, so taking the role away takes effect immediately.
+export const adminOnly = authed.use(async ({ context, next }) => {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: context.auth.userId },
+    select: { role: true },
+  });
+  const roles = (user.role ?? "").split(",").map((role) => role.trim());
+  if (!roles.includes("admin")) {
+    throw new ORPCError("FORBIDDEN", { message: "Admin only" });
+  }
+  return next();
 });
 
 // The caller's active club, or an error if none is selected.
@@ -55,6 +73,19 @@ export function requireOrg(auth: AuthInfo): string {
     throw new ORPCError("FORBIDDEN", { message: "Select a club first" });
   }
   return auth.orgId;
+}
+
+// The caller's active club, or an error if they don't own it. Members can run
+// races, but only owners change settings: the shared clubhouse login is a member.
+export function requireOrgOwner(auth: AuthInfo): string {
+  const orgId = requireOrg(auth);
+  const roles = (auth.orgRole ?? "").split(",").map((role) => role.trim());
+  if (!roles.includes("owner")) {
+    throw new ORPCError("FORBIDDEN", {
+      message: "Only club owners can change settings",
+    });
+  }
+  return orgId;
 }
 
 // Throws unless the record belongs to the caller's active club. Uses NOT_FOUND

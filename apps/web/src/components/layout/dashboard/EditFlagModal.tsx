@@ -7,12 +7,13 @@ import { orpcClient } from '@lib/orpc'
 import * as Types from '@sailviz/types'
 import { ImageCategory, ImageUpload, OwnerType } from '@components/ImageUpload'
 
-export default function EditStandardFlagDialog({ flag, open, onClose }: { flag: Types.Flag | undefined; open: boolean; onClose?: () => void }) {
+// custom: one of the club's own flags. Otherwise a standard flag, which only platform admins can change.
+export default function EditFlagDialog({ custom, flag, open, onClose }: { custom: boolean; flag: Types.Flag | undefined; open: boolean; onClose?: () => void }) {
     const [name, setName] = useState('')
     const [s3key, setS3key] = useState('')
 
-    const flagUpdateMutation = useMutation(orpcClient.flag.standard.update.mutationOptions())
-    const flagDeleteMutation = useMutation(orpcClient.flag.standard.delete.mutationOptions())
+    const flagUpdateMutation = useMutation((custom ? orpcClient.flag.org.update : orpcClient.flag.standard.update).mutationOptions())
+    const flagDeleteMutation = useMutation((custom ? orpcClient.flag.org.delete : orpcClient.flag.standard.delete).mutationOptions())
     const queryClient = useQueryClient()
 
     const imageUrlQuery = useQuery({
@@ -20,20 +21,22 @@ export default function EditStandardFlagDialog({ flag, open, onClose }: { flag: 
         enabled: s3key !== ''
     })
 
+    const refreshFlags = () => {
+        queryClient.invalidateQueries({
+            queryKey: (custom ? orpcClient.flag.org.custom : orpcClient.flag.standard.all).key({ type: 'query' })
+        })
+    }
+
     const editFlag = async (flag: Types.Flag) => {
         await flagUpdateMutation.mutateAsync(flag)
-        queryClient.invalidateQueries({
-            queryKey: orpcClient.flag.standard.all.key({ type: 'query' })
-        })
+        refreshFlags()
         onClose && onClose()
     }
 
     const deleteFlag = (flagId: string) => async () => {
         if (confirm('Are you sure you want to delete this flag?')) {
             await flagDeleteMutation.mutateAsync({ flagId: flagId })
-            queryClient.invalidateQueries({
-                queryKey: orpcClient.flag.standard.all.key({ type: 'query' })
-            })
+            refreshFlags()
             onClose && onClose()
         }
     }

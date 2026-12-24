@@ -2,7 +2,7 @@ import prisma from "@sailviz/db";
 import Stripe from "stripe";
 import { STRIPE_SECRET_KEY } from "../config";
 import { ORPCError } from "@orpc/server";
-import { base } from "../orpc";
+import { adminOnly, base } from "../orpc";
 
 const stripe = new Stripe(STRIPE_SECRET_KEY, {
   apiVersion: "2025-10-29.clover",
@@ -47,7 +47,7 @@ export async function createStripeCustomer(orgId: string) {
   return customer;
 }
 
-export const stripe_find = base.stripe.find.handler(async ({ input }) => {
+export const stripe_find = adminOnly.stripe.find.handler(async ({ input }) => {
   const stripe = await prisma.stripe.findUnique({
     where: { customerId: input.stripeCustomerId },
   });
@@ -57,24 +57,27 @@ export const stripe_find = base.stripe.find.handler(async ({ input }) => {
   return stripe;
 });
 
-export const stripe_update = base.stripe.update.handler(async ({ input }) => {
-  const updatedStripe = await prisma.stripe.update({
-    where: { customerId: input.customerId },
-    data: {
-      subscriptionId: input.subscriptionId,
-      productId: input.productId,
-      planName: input.planName,
-      subscriptionStatus: input.subscriptionStatus,
-      updatedAt: new Date().toISOString(),
-    },
-  });
-  if (!updatedStripe) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: "Could not update stripe data",
+// Sets a club's subscription, so it must never be open to clubs themselves.
+export const stripe_update = adminOnly.stripe.update.handler(
+  async ({ input }) => {
+    const updatedStripe = await prisma.stripe.update({
+      where: { customerId: input.customerId },
+      data: {
+        subscriptionId: input.subscriptionId,
+        productId: input.productId,
+        planName: input.planName,
+        subscriptionStatus: input.subscriptionStatus,
+        updatedAt: new Date().toISOString(),
+      },
     });
-  }
-  return updatedStripe;
-});
+    if (!updatedStripe) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Could not update stripe data",
+      });
+    }
+    return updatedStripe;
+  },
+);
 
 export const stripe_org = base.stripe.org.handler(async ({ input }) => {
   const org = await prisma.organization.findUnique({

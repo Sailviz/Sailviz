@@ -1,10 +1,12 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { authed, base, requireOrg } from "../orpc";
+import { adminOnly, authed, base, requireOrg, requireOrgOwner } from "../orpc";
 import * as Types from "@sailviz/types";
 
+// The standard boats plus the club's own, with the club's handicaps applied.
 export async function findBoats(orgId: string) {
-  var standardBoats = await prisma.boat.findMany({
+  var boats = await prisma.boat.findMany({
+    where: { OR: [{ orgId: null }, { orgId }] },
     orderBy: {
       name: "asc",
     },
@@ -16,7 +18,7 @@ export async function findBoats(orgId: string) {
   });
   //go through boats, and apply any modifications
   var result: Types.BoatType[] = [];
-  standardBoats.forEach((boat) => {
+  boats.forEach((boat) => {
     var modifiedBoat = modifications.find((mod) => mod.boatId === boat.id);
     if (modifiedBoat) {
       result.push({
@@ -35,9 +37,10 @@ export async function findBoat(
   boatId: string,
   orgId: string,
 ): Promise<Types.BoatType> {
-  var standard = await prisma.boat.findUnique({
+  var standard = await prisma.boat.findFirst({
     where: {
       id: boatId,
+      OR: [{ orgId: null }, { orgId }],
     },
   });
   if (!standard) {
@@ -54,13 +57,12 @@ export async function findBoat(
     py: modification ? modification.py : standard.py,
     crew: modification ? modification.crew : standard.crew,
     pursuitStartTime: modification ? modification.pursuitStartTime : 0,
-    organizationId: orgId,
   } as Types.BoatType;
 
   return boat;
 }
 
-export const boat_standard_create = base.boat.standard.create.handler(
+export const boat_standard_create = adminOnly.boat.standard.create.handler(
   async ({ input }) => {
     const newBoat = await prisma.boat.create({
       data: {
@@ -77,7 +79,7 @@ export const boat_standard_create = base.boat.standard.create.handler(
   },
 );
 
-export const boat_standard_delete = base.boat.standard.delete.handler(
+export const boat_standard_delete = adminOnly.boat.standard.delete.handler(
   async ({ input }) => {
     const deletedBoat = await prisma.boat.delete({
       where: { id: input.boatId },
@@ -90,8 +92,8 @@ export const boat_standard_delete = base.boat.standard.delete.handler(
   },
 );
 
-export const boat_standard_update = authed.boat.standard.update.handler(
-  async ({ input, context }) => {
+export const boat_standard_update = adminOnly.boat.standard.update.handler(
+  async ({ input }) => {
     const updatedBoat = await prisma.boat.update({
       where: { id: input.id },
       data: input,
@@ -108,6 +110,7 @@ export const boat_standard_find = authed.boat.standard.find.handler(
     const boat = await prisma.boat.findUnique({
       where: {
         id: input.boatId,
+        orgId: null,
       },
     });
     if (boat) {
@@ -141,6 +144,7 @@ export const boat_org_all = authed.boat.org.all.handler(async ({ input }) => {
 
 export const boat_standard_all = base.boat.standard.all.handler(async () => {
   const boatsList = await prisma.boat.findMany({
+    where: { orgId: null },
     orderBy: {
       name: "asc",
     },
@@ -152,9 +156,27 @@ export const boat_standard_all = base.boat.standard.all.handler(async () => {
   }
 });
 
+export const boat_org_create = authed.boat.org.create.handler(
+  async ({ input, context }) => {
+    const orgId = requireOrgOwner(context.auth);
+    const newBoat = await prisma.boat.create({
+      data: { name: input.name, crew: input.crew, py: input.py, orgId },
+    });
+    return { ...newBoat, pursuitStartTime: 0 };
+  },
+);
+
 export const boat_org_update = authed.boat.org.update.handler(
   async ({ input, context }) => {
-    const clubId = requireOrg(context.auth);
+    const clubId = requireOrgOwner(context.auth);
+    // Not found for another club's boat.
+    const current = await findBoat(input.id, clubId);
+    if (current.orgId) {
+      await prisma.boat.update({
+        where: { id: input.id },
+        data: { name: input.name, crew: input.crew, py: input.py },
+      });
+    }
     const boatOverride = await prisma.boatOverride.findFirst({
       where: {
         boatId: input.id,
@@ -168,6 +190,8 @@ export const boat_org_update = authed.boat.org.update.handler(
         },
         data: {
           py: input.py,
+          // Only a club's own boat can change its crew.
+          crew: current.orgId ? input.crew : undefined,
           pursuitStartTime: input.pursuitStartTime,
         },
       });
@@ -199,9 +223,25 @@ export const boat_org_update = authed.boat.org.update.handler(
   },
 );
 
+// Deletes a club's own boat. For a standard boat, removes the club's changes to it.
 export const boat_org_delete = authed.boat.org.delete.handler(
   async ({ input, context }) => {
-    const clubId = requireOrg(context.auth);
+    const clubId = requireOrgOwner(context.auth);
+    const current = await findBoat(input.boatId, clubId);
+    if (current.orgId) {
+      // Deleting the boat would leave its results without one.
+      const [results, profiles] = await Promise.all([
+        prisma.result.count({ where: { boatId: input.boatId } }),
+        prisma.signOnProfile.count({ where: { boatId: input.boatId } }),
+      ]);
+      if (results + profiles > 0) {
+        throw new ORPCError("CONFLICT", {
+          message: "This boat has been used, so it can't be deleted",
+        });
+      }
+      await prisma.boat.delete({ where: { id: input.boatId } });
+      return current;
+    }
     const boatOverride = await prisma.boatOverride.findFirst({
       where: {
         boatId: input.boatId,

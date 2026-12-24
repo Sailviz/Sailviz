@@ -1,4 +1,5 @@
 import {
+  adminClient,
   anonymousClient,
   customSessionClient,
   inferAdditionalFields,
@@ -18,6 +19,7 @@ export const client = createAuthClient({
       },
     }),
 
+    adminClient(),
     anonymousClient(),
     customSessionClient(),
     inferAdditionalFields({

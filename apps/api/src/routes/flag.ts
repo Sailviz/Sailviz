@@ -1,6 +1,6 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { authed, base, requireOrg } from "../orpc";
+import { adminOnly, authed, base, requireOrg, requireOrgOwner } from "../orpc";
 import * as Types from "@sailviz/types";
 
 export async function findFlags(orgId: string) {
@@ -34,7 +34,7 @@ export async function findFlag(flagId: string): Promise<Types.Flag> {
   return flag;
 }
 
-export const flag_create = base.flag.standard.create.handler(
+export const flag_create = adminOnly.flag.standard.create.handler(
   async ({ input }) => {
     const newFlag = await prisma.flag.create({
       data: {
@@ -50,7 +50,7 @@ export const flag_create = base.flag.standard.create.handler(
   },
 );
 
-export const flag_delete = base.flag.standard.delete.handler(
+export const flag_delete = adminOnly.flag.standard.delete.handler(
   async ({ input }) => {
     const deletedFlag = await prisma.flag.delete({
       where: { id: input.flagId },
@@ -63,8 +63,8 @@ export const flag_delete = base.flag.standard.delete.handler(
   },
 );
 
-export const flag_update = authed.flag.standard.update.handler(
-  async ({ input, context }) => {
+export const flag_update = adminOnly.flag.standard.update.handler(
+  async ({ input }) => {
     const updatedFlag = await prisma.flag.update({
       where: { id: input.id },
       data: input,
@@ -139,7 +139,7 @@ export const flag_standard_all = base.flag.standard.all.handler(async () => {
 
 export const flag_custom_update = authed.flag.org.update.handler(
   async ({ input, context }) => {
-    const clubId = requireOrg(context.auth);
+    const clubId = requireOrgOwner(context.auth);
     const flagToUpdate = await prisma.flag.findFirst({
       where: {
         id: input.id,
@@ -172,7 +172,7 @@ export const flag_custom_update = authed.flag.org.update.handler(
 
 export const flag_custom_delete = authed.flag.org.delete.handler(
   async ({ input, context }) => {
-    const clubId = requireOrg(context.auth);
+    const clubId = requireOrgOwner(context.auth);
     const flagToDelete = await prisma.flag.findFirst({
       where: {
         id: input.flagId,
@@ -195,7 +195,7 @@ export const flag_custom_delete = authed.flag.org.delete.handler(
 
 export const flag_custom_create = authed.flag.org.create.handler(
   async ({ input, context }) => {
-    const clubId = requireOrg(context.auth);
+    const clubId = requireOrgOwner(context.auth);
     const newFlag = await prisma.flag.create({
       data: {
         name: input.name,

@@ -16,15 +16,3 @@ export function ensureSession(queryClient: QueryClient) {
         queryFn: fetchSession
     })
 }
-
-export async function ensureAdmin(queryClient: QueryClient) {
-    const session = await ensureSession(queryClient)
-    if (!session) {
-        return null
-    }
-    // Check if the user has admin flag set to true
-    if (!(session.session.activeOrganizationId == 'admin-id')) {
-        return null
-    }
-    return session
-}

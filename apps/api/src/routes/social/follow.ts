@@ -29,7 +29,7 @@ export const follow_delete = authed.social.follow.delete.handler(
     const follow = await prisma.follow.delete({
       where: {
         followerId_followingId: {
-          followerId: input.followerId,
+          followerId: userId,
           followingId: input.followingId,
         },
       },

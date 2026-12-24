@@ -29,6 +29,13 @@ export const activity_like_create = authed.activity.like.create.handler(
 export const activity_like_delete = authed.activity.like.delete.handler(
   async ({ input, context }) => {
     const { userId } = context.auth;
+    const ownLike = await prisma.activityLike.findFirst({
+      where: { id: input.id, userId },
+      select: { id: true },
+    });
+    if (!ownLike) {
+      throw new ORPCError("NOT_FOUND", { message: "Like not found" });
+    }
     //delete database entry
     const like = await prisma.activityLike.delete({
       where: {

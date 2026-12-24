@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronsUpDown, Plus } from 'lucide-react'
+import { ChevronsUpDown, Plus, ShieldCheck } from 'lucide-react'
 
 import {
     DropdownMenu,
@@ -15,6 +15,7 @@ import { client, type Session } from '@sailviz/auth/client'
 import * as Types from '@sailviz/types'
 import { useEffect } from 'react'
 import { useLoaderData, useRouter } from '@tanstack/react-router'
+import { useIsAdminArea } from '@hooks/use-admin-area'
 
 export function OrgSwitcher() {
     const { isMobile } = useSidebar()
@@ -24,7 +25,11 @@ export function OrgSwitcher() {
     const [enabled, setEnabled] = React.useState(true)
 
     const orgs = client.useListOrganizations()
+    // The old admin club, replaced by the Admin entry below. Its members still belong to it.
+    const clubs = React.useMemo(() => orgs.data?.filter(org => org.id !== 'admin-id'), [orgs.data])
     const session: Session = useLoaderData({ from: `__root__` })
+    const isAdminArea = useIsAdminArea()
+    const isAdmin = session?.user?.role?.split(',').includes('admin') ?? false
 
     useEffect(() => {
         const organizations: Types.Org[] = []
@@ -38,7 +43,7 @@ export function OrgSwitcher() {
             return
         }
         if (enabled) {
-            orgs.data?.forEach(org => {
+            clubs?.forEach(org => {
                 organizations.push({
                     name: org.name,
                     logo: org.logo || '',
@@ -51,19 +56,19 @@ export function OrgSwitcher() {
             setOrgList(organizations)
         } else {
             // set to first org in list if not on personal page and org list is enabled, otherwise set to null for personal
-            if (orgs.data && orgs.data.length > 0) {
-                console.log('Setting active org to first in list:', orgs)
+            if (clubs && clubs.length > 0) {
+                console.log('Setting active org to first in list:', clubs)
                 setActive({
-                    name: orgs.data[0].name,
-                    logo: orgs.data[0].logo || '',
-                    id: orgs.data[0].id,
-                    slug: orgs.data[0].slug,
+                    name: clubs[0].name,
+                    logo: clubs[0].logo || '',
+                    id: clubs[0].id,
+                    slug: clubs[0].slug,
                     stripeCustomerId: '',
                     orgData: {} as Types.OrgDataType
                 })
             }
         }
-    }, [orgs, enabled])
+    }, [clubs, enabled])
 
     useEffect(() => {
         async function fetchActiveOrg() {
@@ -106,11 +111,7 @@ export function OrgSwitcher() {
                 try {
                     await router.invalidate()
                 } catch {}
-                if (org.id == 'admin-id') {
-                    router.navigate({ to: '/admin' })
-                } else {
-                    router.navigate({ to: '/dashboard' })
-                }
+                router.navigate({ to: '/dashboard' })
             })
     }
 
@@ -130,7 +131,7 @@ export function OrgSwitcher() {
 
     // Render even when active is null; show personal as the selected state
     const isPersonal = active === null
-    const displayName = isPersonal ? 'My Races' : (active?.name ?? '')
+    const displayName = isAdminArea ? 'Admin' : isPersonal ? 'My Races' : (active?.name ?? '')
     const displayLogo = isPersonal ? '' : (active?.logo ?? '')
 
     return (
@@ -140,7 +141,7 @@ export function OrgSwitcher() {
                     <DropdownMenuTrigger asChild>
                         <SidebarMenuButton size='lg' className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'>
                             <div className='bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg'>
-                                {displayLogo ? <img src={displayLogo} className='size-4' /> : <div className='size-4' />}
+                                {isAdminArea ? <ShieldCheck className='size-4' /> : displayLogo ? <img src={displayLogo} className='size-4' /> : <div className='size-4' />}
                             </div>
                             <div className='grid flex-1 text-left text-sm leading-tight'>
                                 <span className='truncate font-semibold'>{displayName}</span>
@@ -154,6 +155,17 @@ export function OrgSwitcher() {
                         side={isMobile ? 'bottom' : 'right'}
                         sideOffset={4}
                     >
+                        {isAdmin && (
+                            <>
+                                <DropdownMenuItem onClick={() => router.navigate({ to: '/admin' })} className='gap-2 p-2'>
+                                    <div className='flex size-6 items-center justify-center rounded-sm border'>
+                                        <ShieldCheck className='size-4 shrink-0' />
+                                    </div>
+                                    Admin
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                            </>
+                        )}
                         <DropdownMenuLabel className='text-muted-foreground text-xs'>Organisations</DropdownMenuLabel>
                         {/* Personal / Me option */}
                         {enabled && (

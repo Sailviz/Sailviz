@@ -1,11 +1,10 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { title } from '@components/layout/home/primitaves'
 import { Button } from '@components/ui/button'
 import { Input } from '@components/ui/input'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
-import { ensureAdmin } from '@lib/session'
 function Page() {
     const [demoClubId, setDemoClubId] = useState('')
     const [demoSeriesId, setDemoSeriesId] = useState('')
@@ -82,9 +81,5 @@ function Page() {
 }
 
 export const Route = createFileRoute('/admin/settings/demo')({
-    component: Page,
-    beforeLoad: async ({ context }) => {
-        const session = await ensureAdmin(context.queryClient)
-        if (!session) throw redirect({ to: '/Login' })
-    }
+    component: Page
 })

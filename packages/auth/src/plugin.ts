@@ -1,4 +1,4 @@
-import { createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 import prisma from "@sailviz/db";
 import { setSessionCookie } from "better-auth/cookies";
@@ -172,6 +172,15 @@ export const myPlugin = () => {
           if (!ok) {
             console.warn("Password verification failed for user", user.id);
             return ctx.json({ error: "Invalid credentials" }, { status: 401 });
+          }
+
+          // This creates the session itself, so better-auth's own check for
+          // banned accounts doesn't run.
+          if (
+            user.banned &&
+            !(user.banExpires && user.banExpires < new Date())
+          ) {
+            throw new APIError("FORBIDDEN", { message: "Account banned" });
           }
 
           const token = crypto.randomUUID();

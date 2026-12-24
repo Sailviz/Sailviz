@@ -9,7 +9,8 @@ export default function EditMemberDialog({ member, open, onClose }: { member: Ty
     const [selectedRole, setSelectedRole] = useState('')
     const [selectedTeam, setSelectedTeam] = useState<Types.Team>()
 
-    const roles = ['owner', 'admin', 'member']
+    // Owners can change the club's settings. Members can only run races.
+    const roles = ['owner', 'member']
     const [teams, setTeams] = useState<Types.Team[]>([])
 
     const updateMember = async (member: Types.Member) => {

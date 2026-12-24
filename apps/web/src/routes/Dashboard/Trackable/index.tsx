@@ -1,3 +1,4 @@
+import { OwnerOnly } from '@components/OwnerOnly'
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 import { PageSkeleton } from '@components/layout/PageSkeleton'
 import { AVAILABLE_PERMISSIONS, userHasPermission } from '@components/helpers/users'
@@ -16,15 +17,13 @@ function Page() {
 
     const { data: org } = useQuery(orpcClient.organization.session.queryOptions())
 
-    const orgUpdateMutation = useMutation(orpcClient.organization.update.mutationOptions())
+    const orgDataMutation = useMutation(orpcClient.organization.orgData.update.mutationOptions())
 
     const [trackableOrgId, setTrackableOrgId] = useState<string>('')
 
     const updateOrgIg = async () => {
         if (!org) return
-        const updatedOrg = org
-        updatedOrg.orgData!.trackableOrgId = trackableOrgId
-        await orgUpdateMutation.mutateAsync(updatedOrg)
+        await orgDataMutation.mutateAsync({ ...org.orgData!, trackableOrgId })
     }
 
     useEffect(() => {
@@ -67,5 +66,9 @@ function Page() {
 }
 
 export const Route = createFileRoute('/Dashboard/Trackable/')({
-    component: Page
+    component: () => (
+        <OwnerOnly>
+            <Page />
+        </OwnerOnly>
+    )
 })

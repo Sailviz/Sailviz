@@ -21,9 +21,12 @@ import { SailVizIcon } from '../icons/sailviz-icon'
 import { ThemeSwitcher } from '../ui/ThemeSwitcher'
 import { OrgSwitcher } from './org-switcher'
 import { useTauriVersion } from '@hooks/use-tauri-version'
+import { useClubOwner } from '@hooks/use-club-owner'
 
 export default function AppSidebar({ navCollections }: { navCollections: NavCollection[] }) {
     const tauriVersion = useTauriVersion()
+    const { isOwner } = useClubOwner()
+    const visibleCollections = navCollections.filter(collection => !collection.ownerOnly || isOwner)
 
     const pathname = window.location.pathname
 
@@ -43,7 +46,7 @@ export default function AppSidebar({ navCollections }: { navCollections: NavColl
                 <OrgSwitcher />
             </SidebarHeader>
             <SidebarContent className='overflow-x-hidden'>
-                {navCollections.map((collection, index) => {
+                {visibleCollections.map((collection, index) => {
                     return (
                         <SidebarGroup key={collection.title + index}>
                             <SidebarGroupLabel>{collection.title}</SidebarGroupLabel>

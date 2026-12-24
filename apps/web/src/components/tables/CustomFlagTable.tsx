@@ -50,7 +50,7 @@ const CustomFlagTable = () => {
 
     return (
         <div className='w-full'>
-            <EditFlagDialog open={modalIsOpen} flag={modalData} onClose={() => setModalIsOpen(false)} />
+            <EditFlagDialog custom={true} open={modalIsOpen} flag={modalData} onClose={() => setModalIsOpen(false)} />
             <div className='rounded-md border'>
                 <Table>
                     <TableHeader>

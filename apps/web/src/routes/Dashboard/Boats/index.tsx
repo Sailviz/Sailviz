@@ -1,3 +1,4 @@
+import { OwnerOnly } from '@components/OwnerOnly'
 import { PageSkeleton } from '@components/layout/PageSkeleton'
 import BoatTable from '@components/tables/BoatTable'
 import { userHasPermission, AVAILABLE_PERMISSIONS } from '@components/helpers/users'
@@ -69,7 +70,7 @@ function Page() {
                         <Button className='mx-1' color='primary' onClick={downloadBoats}>
                             Download Boat Data
                         </Button>
-                        <CreateBoatDialog />
+                        <CreateBoatDialog custom={true} />
                     </div>
                 ) : (
                     <></>
@@ -80,5 +81,9 @@ function Page() {
     )
 }
 export const Route = createFileRoute('/Dashboard/Boats/')({
-    component: Page
+    component: () => (
+        <OwnerOnly>
+            <Page />
+        </OwnerOnly>
+    )
 })

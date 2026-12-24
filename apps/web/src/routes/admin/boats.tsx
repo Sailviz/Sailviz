@@ -113,7 +113,7 @@ function Page() {
                     <Button className='mx-1' color='primary' onClick={downloadBoats}>
                         Download Boat Data
                     </Button>
-                    <CreateBoatDialog />
+                    <CreateBoatDialog custom={false} />
                 </div>
                 <StandardBoatTable />
             </div>

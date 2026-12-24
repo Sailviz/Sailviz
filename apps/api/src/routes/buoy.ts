@@ -1,10 +1,25 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { authed, requireOrg } from "../orpc";
+import {
+  assertOrgOwns,
+  authed,
+  requireOrg,
+  requireOrgOwner,
+  type AuthInfo,
+} from "../orpc";
+
+async function assertCanEditBuoy(auth: AuthInfo, buoyId: string) {
+  requireOrgOwner(auth);
+  const buoy = await prisma.buoy.findUnique({
+    where: { id: buoyId },
+    select: { orgId: true },
+  });
+  assertOrgOwns(auth, buoy?.orgId, "Buoy");
+}
 
 export const buoy_create = authed.buoy.create.handler(
   async ({ context, input }) => {
-    const orgId = requireOrg(context.auth);
+    const orgId = requireOrgOwner(context.auth);
 
     const newBuoy = await prisma.buoy.create({
       data: {
@@ -35,7 +50,7 @@ export const buoy_session = authed.buoy.session.handler(async ({ context }) => {
 
 export const buoy_update = authed.buoy.update.handler(
   async ({ context, input }) => {
-    const orgId = requireOrg(context.auth);
+    await assertCanEditBuoy(context.auth, input.id);
     const updatedBuoy = await prisma.buoy.update({
       where: {
         id: input.id,
@@ -53,7 +68,7 @@ export const buoy_update = authed.buoy.update.handler(
 
 export const buoy_delete = authed.buoy.delete.handler(
   async ({ context, input }) => {
-    const orgId = requireOrg(context.auth);
+    await assertCanEditBuoy(context.auth, input.boatId);
     const deletedBuoy = await prisma.buoy.delete({
       where: {
         id: input.boatId,

@@ -173,6 +173,8 @@ type TrackerDataType = {
 
 type NavCollection = {
     title: string
+    // Only shown to owners of the active club.
+    ownerOnly?: boolean
     items: NavItem[]
 }
 

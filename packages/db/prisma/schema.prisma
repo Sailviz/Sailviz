@@ -91,6 +91,9 @@ model Boat {
   fleets         FleetSettings[] @relation("BoatToFleetSettings")
   signOnProfiles signOnProfile[]
   boatOverrides  BoatOverride[]
+  // Set on a club's own boat. Empty on the standard boats every club shares.
+  orgId          String?
+  organization   Organization?   @relation(fields: [orgId], references: [id], onDelete: Cascade)
 }
 
 model BoatOverride {
@@ -120,6 +123,7 @@ model Organization {
   invitations       Invitation[]
   teams             Team[]
   userFavouriteOrgs UserFavouriteOrgs[]
+  boats             Boat[]
   boatOverrides     BoatOverride[]
   orgData           orgData?
   orgDataId         String?             @unique

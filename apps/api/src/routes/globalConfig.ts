@@ -1,6 +1,6 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { base } from "../orpc";
+import { adminOnly, base } from "../orpc";
 
 export const globalConfig_find = base.globalConfig.find.handler(async () => {
   const result = await prisma.globalConfig.findFirst();
@@ -11,9 +11,9 @@ export const globalConfig_find = base.globalConfig.find.handler(async () => {
   }
 });
 
-export const globalConfig_update = base.globalConfig.update.handler(
+export const globalConfig_update = adminOnly.globalConfig.update.handler(
   async ({ input }) => {
-    const updatedConfig = await prisma.globalConfig.updateMany({
+    await prisma.globalConfig.updateMany({
       where: { active: true },
       data: {
         demoClubId: input.demoClubId,
@@ -22,10 +22,13 @@ export const globalConfig_update = base.globalConfig.update.handler(
         demoUUID: input.demoUUID,
       },
     });
-    if (updatedConfig) {
-      return updatedConfig[0];
-    } else {
-      throw new ORPCError("BAD_REQUEST");
+    // updateMany only returns a count, so read the saved settings back.
+    const updatedConfig = await prisma.globalConfig.findFirst({
+      where: { active: true },
+    });
+    if (!updatedConfig) {
+      throw new ORPCError("NOT_FOUND", { message: "Global config not found" });
     }
+    return updatedConfig;
   },
 );
