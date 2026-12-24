@@ -71,15 +71,17 @@ import { lap_create, lap_delete } from "./routes/lap";
 import { lap_global } from "./routes/globalLaps";
 import { stripe_find, stripe_org, stripe_update } from "./routes/stripe";
 import {
+  trackable_connection_find,
+  trackable_connection_remove,
+  trackable_connection_save,
   trackable_device_list,
-  trackable_device_positions,
   trackable_event_create,
   trackable_event_find,
-  trackable_event_update,
   trackable_participant_create,
   trackable_participant_find,
   trackable_participant_positions,
-  trackable_waypoint_setEvent,
+  trackable_setEnabled,
+  trackable_status,
 } from "./routes/trackable";
 import { orgData_update } from "./routes/organization";
 import {
@@ -294,6 +296,13 @@ export const mainRouter = base.router({
     find_users: social_findUsers,
   },
   trackable: {
+    status: trackable_status,
+    connection: {
+      find: trackable_connection_find,
+      save: trackable_connection_save,
+      remove: trackable_connection_remove,
+    },
+    setEnabled: trackable_setEnabled,
     participant: {
       create: trackable_participant_create,
       find: trackable_participant_find,
@@ -301,15 +310,10 @@ export const mainRouter = base.router({
     },
     event: {
       create: trackable_event_create,
-      update: trackable_event_update,
       find: trackable_event_find,
     },
     device: {
       list: trackable_device_list,
-      positions: trackable_device_positions,
-    },
-    waypoint: {
-      setEvent: trackable_waypoint_setEvent,
     },
   },
 });

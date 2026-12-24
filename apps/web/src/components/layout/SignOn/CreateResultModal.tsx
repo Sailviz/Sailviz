@@ -13,7 +13,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import isTauriRuntime from '../../../is-tauri'
 
-export default function CreateResultModal({ todaysRaces, boats, trackers }: { todaysRaces: Types.RaceType[]; boats: Types.BoatType[]; trackers: Types.Device[] }) {
+export default function CreateResultModal({ todaysRaces, boats, trackers }: { todaysRaces: Types.RaceType[]; boats: Types.BoatType[]; trackers: { id: string; name: string }[] }) {
     const createResultMutation = useMutation(
         orpcClient.result.create.mutationOptions({
             onError: _ => {

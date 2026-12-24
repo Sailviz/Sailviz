@@ -1,97 +1,180 @@
 import prisma from "@sailviz/db";
-import * as Types from "@sailviz/types";
-import { createORPCClient, onError } from "@orpc/client";
 import { ORPCError } from "@orpc/server";
-import { authed, base, requireOrg } from "../orpc";
-import { RPCLink } from "@orpc/client/fetch";
-import { TrackableContract } from "./trackable-contract";
-import { ContractRouterClient } from "@orpc/contract";
+import { adminOnly, authed, requireOrg, requireOrgOwner } from "../orpc";
+import {
+  isKeyRejected,
+  trackableClient,
+  trackableConnection,
+  trackableFor,
+} from "../trackable";
 
-const link = new RPCLink({
-  url: "https://api.dev.trackable.uk",
-  interceptors: [
-    onError((error: any) => {
-      console.error(error);
-    }),
-  ],
-});
-// The copied TrackableContract no longer matches ours, hence the `any`s below.
-// They go when @trackable/contract replaces the copy.
-const trackableClient: ContractRouterClient<typeof TrackableContract> =
-  createORPCClient(link);
+// Trackable as the club whose race the event belongs to. Going through the race
+// means a user can only reach events that SailViz made, even without being a member.
+async function trackableForEvent(eventId: string) {
+  const race = await prisma.race.findFirst({
+    where: { trackableEventId: eventId },
+    select: { series: { select: { orgId: true } } },
+  });
+  if (!race) {
+    throw new ORPCError("NOT_FOUND", { message: "Event not found" });
+  }
+  return trackableFor(race.series.orgId);
+}
 
+async function trackableForParticipant(participantId: string) {
+  // Results without a tracker can hold an empty id.
+  if (!participantId) {
+    throw new ORPCError("NOT_FOUND", { message: "Participant not found" });
+  }
+  const result = await prisma.result.findFirst({
+    where: { trackableParticipantId: participantId },
+    select: {
+      fleet: {
+        select: { race: { select: { series: { select: { orgId: true } } } } },
+      },
+    },
+  });
+  if (!result) {
+    throw new ORPCError("NOT_FOUND", { message: "Participant not found" });
+  }
+  return trackableFor(result.fleet.race.series.orgId);
+}
+
+// CONNECTION
+
+export const trackable_status = authed.trackable.status.handler(
+  async ({ context }) => {
+    const orgId = requireOrg(context.auth);
+    const { enabled, connection } = await trackableConnection(orgId);
+    if (!enabled) return { state: "off" as const };
+    if (!connection) return { state: "noKey" as const };
+    try {
+      await trackableClient(connection.apiKey).device.all();
+      return { state: "connected" as const };
+    } catch (error) {
+      return {
+        state: isKeyRejected(error)
+          ? ("rejected" as const)
+          : ("unreachable" as const),
+      };
+    }
+  },
+);
+
+// Never returns the key itself, only enough of it to recognise.
+export const trackable_connection_find =
+  authed.trackable.connection.find.handler(async ({ context }) => {
+    const orgId = requireOrgOwner(context.auth);
+    const { enabled, connection } = await trackableConnection(orgId);
+    return {
+      enabled,
+      keyStart: connection?.keyStart ?? null,
+      updatedAt: connection?.updatedAt ?? null,
+    };
+  });
+
+export const trackable_connection_save =
+  authed.trackable.connection.save.handler(async ({ input, context }) => {
+    const orgId = requireOrgOwner(context.auth);
+    const { enabled } = await trackableConnection(orgId);
+    if (!enabled) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Trackable isn't turned on for this club",
+      });
+    }
+    // Try the key first, so a bad one never replaces one that works.
+    try {
+      await trackableClient(input.apiKey).device.all();
+    } catch (error) {
+      if (isKeyRejected(error)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Trackable doesn't accept this key",
+        });
+      }
+      throw error;
+    }
+    const data = {
+      apiKey: input.apiKey,
+      // The same length as Trackable shows in its own list of keys.
+      keyStart: input.apiKey.slice(0, 10),
+    };
+    const saved = await prisma.trackableConnection.upsert({
+      where: { orgId },
+      create: { orgId, ...data },
+      update: data,
+    });
+    return { enabled, keyStart: saved.keyStart, updatedAt: saved.updatedAt };
+  });
+
+export const trackable_connection_remove =
+  authed.trackable.connection.remove.handler(async ({ context }) => {
+    const orgId = requireOrgOwner(context.auth);
+    await prisma.trackableConnection.deleteMany({ where: { orgId } });
+  });
+
+export const trackable_setEnabled = adminOnly.trackable.setEnabled.handler(
+  async ({ input }) => {
+    const { count } = await prisma.orgData.updateMany({
+      where: { organizationId: input.orgId },
+      data: { trackableEnabled: input.enabled },
+    });
+    if (count === 0) {
+      throw new ORPCError("NOT_FOUND", {
+        message: "This club has no settings record",
+      });
+    }
+  },
+);
+
+// PARTICIPANTS
+
+// Sailors signing themselves on aren't club members, so this only checks that the
+// event belongs to a race.
 export const trackable_participant_create =
   authed.trackable.participant.create.handler(async ({ input, context }) => {
     if (context.auth.isAnonymous) {
       throw new ORPCError("FORBIDDEN", { message: "Create an account first" });
     }
-    // Sailors signing themselves on aren't club members, so only check that the
-    // event belongs to one of our races.
-    const race = await prisma.race.findFirst({
-      where: { trackableEventId: input.eventId },
-      select: { id: true },
-    });
-    if (!race) {
-      throw new ORPCError("NOT_FOUND", { message: "Event not found" });
-    }
-    const res = trackableClient.participant.create(input);
-    return res;
+    const trackable = await trackableForEvent(input.eventId);
+    return trackable.participant.create(input);
   });
 
 export const trackable_participant_find =
-  authed.trackable.participant.find.handler(async ({ input, context }) => {
-    const res = trackableClient.participant.find(input) as Promise<any>;
-    return res;
-  });
-
-export const trackable_event_create = authed.trackable.event.create.handler(
-  async ({ input, context }) => {
-    requireOrg(context.auth);
-    // Placeholder implementation
-    const res = trackableClient.event.create(input);
-    return res;
-  },
-);
-
-export const trackable_event_update = authed.trackable.event.update.handler(
-  async ({ input, context }) => {
-    requireOrg(context.auth);
-    // Placeholder implementation
-    const res = trackableClient.event.update(input);
-    return res;
-  },
-);
-
-export const trackable_event_find = base.trackable.event.find.handler(
-  async ({ input, context }) => {
-    // Placeholder implementation
-    const res = trackableClient.event.find(input as any);
-    return res;
-  },
-);
-
-export const trackable_device_list = authed.trackable.device.list.handler(
-  async ({ input, context }) => {
-    const res = trackableClient.device.all(input);
-    return res;
-  },
-);
-
-export const trackable_device_positions =
-  authed.trackable.device.positions.handler(async ({ input, context }) => {
-    const res = trackableClient.device.positions(input as any);
-    return res;
-  });
-
-export const trackable_waypoint_setEvent =
-  authed.trackable.waypoint.setEvent.handler(async ({ input, context }) => {
-    requireOrg(context.auth);
-    const res = trackableClient.waypoint.setEvent(input);
-    return res;
+  authed.trackable.participant.find.handler(async ({ input }) => {
+    const trackable = await trackableForParticipant(input.participantId);
+    return trackable.participant.find(input);
   });
 
 export const trackable_participant_positions =
-  authed.trackable.participant.positions.handler(async ({ input, context }) => {
-    const res = trackableClient.participant.positions(input);
-    return res;
+  authed.trackable.participant.positions.handler(async ({ input }) => {
+    const trackable = await trackableForParticipant(input.participantId);
+    return trackable.participant.positions(input);
   });
+
+// EVENTS
+
+export const trackable_event_create = authed.trackable.event.create.handler(
+  async ({ input, context }) => {
+    const trackable = await trackableFor(requireOrg(context.auth));
+    return trackable.event.create(input);
+  },
+);
+
+export const trackable_event_find = authed.trackable.event.find.handler(
+  async ({ input }) => {
+    const trackable = await trackableForEvent(input.eventId);
+    return trackable.event.find(input);
+  },
+);
+
+// DEVICES
+
+// For picking a tracker at sign-on, so sailors who aren't members can list them
+// too. Empty for clubs that don't use Trackable.
+export const trackable_device_list = authed.trackable.device.list.handler(
+  async ({ input }) => {
+    const { enabled, connection } = await trackableConnection(input.orgId);
+    if (!enabled || !connection) return [];
+    return trackableClient(connection.apiKey).device.all();
+  },
+);

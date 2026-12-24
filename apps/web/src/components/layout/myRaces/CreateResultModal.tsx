@@ -20,8 +20,8 @@ export default function CreateResultModal({ org }: { org: Types.Org }) {
     const { data: boats } = useQuery(orpcClient.boat.org.all.queryOptions({ input: { orgId: org.id } }))
     const { data: trackers } = useQuery(
         orpcClient.trackable.device.list.queryOptions({
-            input: { orgId: org?.orgData?.trackableOrgId || '' },
-            enabled: org !== undefined
+            input: { orgId: org.id },
+            enabled: org.orgData?.trackableEnabled === true
         })
     )
 

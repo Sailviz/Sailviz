@@ -1,7 +1,7 @@
 import { createORPCClient, onError } from '@orpc/client'
 import { RPCLink } from '@orpc/client/fetch'
 import { type ContractRouterClient } from '@orpc/contract'
-import { ORPCcontract } from '@sailviz/api/contract'
+import type { ORPCcontract } from '@sailviz/api/contract'
 import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 
 if (import.meta.env.VITE_API_URL == undefined) {

@@ -142,7 +142,6 @@ export const orgData_update = authed.organization.orgData.update.handler(
       },
       data: {
         defaultPursuitLength: input.defaultPursuitLength,
-        trackableOrgId: input.trackableOrgId,
       },
       include: {
         duties: true,

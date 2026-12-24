@@ -15,6 +15,7 @@ import * as Types from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
 import useWebSocket from '@hooks/use-ws'
 import { ws_server, trackable_ws_server } from '@components/URL'
+import { TrackableWarning } from '@components/TrackableWarning'
 import RecallDialog, { RecallType } from '@components/layout/dashboard/RecallModal'
 import { FlagIcon } from 'lucide-react'
 
@@ -724,6 +725,7 @@ function Page() {
                     <div className=' text-4xl font-bold px-1 cursor-pointer'>SailViz </div>
                 </div>
             </nav>
+            <TrackableWarning />
             <main className='flex items-stretch w-full h-full'>
                 <RetireModal isOpen={retireModal} onSubmit={retireBoat} result={activeResult} onClose={() => setRetireModal(false)} />
                 <FleetSelectDialog mode={selectMode} isOpen={fleetSelectModal} onSubmit={setFleetMode} onClose={() => setFleetSelectModal(false)} fleets={race.fleets} />

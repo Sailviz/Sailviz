@@ -15,8 +15,8 @@ export default function SignOnView() {
 
     const { data: trackers } = useQuery(
         orpcClient.trackable.device.list.queryOptions({
-            input: { orgId: org?.orgData?.trackableOrgId || '' },
-            enabled: org !== undefined
+            input: { orgId: org?.id ?? '' },
+            enabled: org !== undefined && org.orgData?.trackableEnabled === true
         })
     )
     if (todaysRaces === undefined) {

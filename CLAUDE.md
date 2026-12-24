@@ -45,7 +45,8 @@ file, then the code.
     `requireOrgOwner`, `assertOrgOwns`).
     The only place that calls `implement()`; route files import `base` (public) or `authed` from it.
     `src/raceAccess.ts`: who may run a race, including the demo exception and sailors entering themselves.
-  - `src/routes/trackable.ts`, `trackable-contract.ts`: the Trackable proxy and a hand-copied, outdated contract.
+  - `src/trackable.ts`: the only place that calls Trackable. `trackableFor(orgId)` gives a client using that club's key.
+    `src/routes/trackable.ts`: what the web may ask for through it.
   - `src/routes/updater.ts`: desktop app updates, served from MinIO.
 - `apps/web`: Vite, React 19, TanStack Router/Query, shadcn, react-leaflet. `src/routeTree.gen.ts` is generated.
   - `routes/HRace`: handicap race control. `routes/PRace`: pursuit. `routes/SignOn`: club sign-on.
@@ -75,7 +76,9 @@ and desktop releases.
   shared dev database: ask first. If `db push` can't make a change safely, write a SQL script with its run order.
 - `src/config.ts` files are generated from `.env.<NODE_ENV>`, gitignored, and **contain secrets**. Don't print or
   edit them, and leave them out of wildcards.
-- Dev deploy: `Test-BuildandDeploy.ps1`, run by the user. Before debugging dev, ask what is deployed there.
+- Keep every `@orpc/*` package on the same exact version: mixed versions break the peer dependencies.
+- Dev deploy: `Test-BuildandDeploy.ps1`, run by the user. It doesn't install packages on the servers: after a dependency
+  change, run `npm install` in the API server's folder too. Before debugging dev, ask what is deployed there.
 - **No test code in the repo**: no test files, configs or dependencies. Check logic with throwaway `tsx` scripts
   outside the repo. The Cypress folder is old; don't extend it.
 
@@ -121,6 +124,10 @@ and desktop releases.
 - **People** can only change their own account, profiles, likes and follows. `user.update` ignores the email.
 - **Trackable:** contract tag `contract-v1.1.0`; the dev Trackable everywhere for now. Resetting a race leaves its event
   running. If Trackable is down, racing carries on with a warning. Boat cards should show tracker status.
+- **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
+  Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a
+  platform admin turns Trackable on for the club under `/admin/clubs`.
+- Trackable refusing a key is reported as `BAD_GATEWAY`, never `UNAUTHORIZED`, which would mean the user's own login.
 - All of this goes to production together, with the new Trackable.
 
 ## Trackable today
@@ -129,8 +136,10 @@ and desktop releases.
 - Only "Add Race" on a series page creates a Trackable event. `CreateEventModal` doesn't, so its races have none.
 - `HRace` sends start and stop over a browser WebSocket; `PRace` sends start but never stop. Trackable now ignores
   both.
-- The proxy sends no API key, and its copied schemas need fields Trackable has removed (`isRunning`, `eventType`,
-  `waypoints`), so its calls fail against current Trackable.
+- Types come from `@trackable/contract`, a private git package. It is a dev dependency that tsup bundles, because the
+  API server can't install it. `TRACKABLE_URL` in `apps/api/.env.*` sets the address.
+- Calls use the key of the club that owns the race, so sailors who aren't members can sign on with a tracker.
+- `OrgData.trackableOrgId` is no longer used; the column goes in the final clean-up.
 - Trackable rules that affect SailViz: FINISHED is final; trackers can only be assigned while DRAFT; a tracker can be
   in one running event, and on one participant per event.
 
@@ -151,6 +160,4 @@ Found by reading the code on 2026-12-24. Not fixed.
   expires, 7 days). That includes a banned user, and better-auth's own admin calls after the role is removed.
 - Renewing a session (better-auth does it about daily) fails if several requests do it at once: MariaDB error 1020, seen
   as a 500. Cookie logins mostly avoid it through the cache; bearer (Tauri) logins may not.
-- `/dashboard/Trackable` saves through `organization.update` with `orgData` nested in it, which Prisma probably
-  rejects (not run). Nothing in the app sets `trackableEnabled`.
 - `/autoLogin/$UUID` calls `authByUuid`, which the auth plugin doesn't have.

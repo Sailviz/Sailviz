@@ -2,6 +2,8 @@ import UpcomingRacesTable from '@components/tables/UpcomingRacesTable'
 import { Button } from '@components/ui/button'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import HornTestButton from '@components/layout/home/HornTestButton'
+import { TrackableWarning } from '@components/TrackableWarning'
+import { StatusRow } from '@components/StatusRow'
 
 import CreateEventDialog from '@components/layout/dashboard/CreateEventModal'
 import { useEffect, useState } from 'react'
@@ -22,10 +24,11 @@ function Page() {
     }
 
     return (
-        <div>
+        <div className='flex flex-1 flex-col'>
             <div className='p-6'>
                 <h1>{org.name}</h1>
             </div>
+            <TrackableWarning />
             <div className='flex flex-row'>
                 <div>
                     <div>
@@ -51,6 +54,7 @@ function Page() {
                     </div>
                 </div>
             </div>
+            <StatusRow />
         </div>
     )
 }

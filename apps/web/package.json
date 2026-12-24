@@ -17,9 +17,9 @@
         "@choochmeque/tauri-plugin-sharekit-api": "0.4.0-rc.8",
         "@mdx-js/react": "^3.1.0",
         "@mdx-js/rollup": "^3.1.0",
-        "@orpc/client": "^1.9.3",
-        "@orpc/contract": "^1.9.3",
-        "@orpc/tanstack-query": "^1.9.3",
+        "@orpc/client": "1.13.4",
+        "@orpc/contract": "1.13.4",
+        "@orpc/tanstack-query": "1.13.4",
         "@prisma/client": "^6.1.0",
         "@radix-ui/react-accordion": "^1.2.3",
         "@radix-ui/react-alert-dialog": "^1.1.6",
@@ -89,7 +89,7 @@
         "tailwind-variants": "^1.0.0",
         "tailwindcss-animate": "^1.0.7",
         "vite-plugin-barrel": "^0.4.1",
-        "zod": "^3.17.3"
+        "zod": "^4.1.12"
     },
     "devDependencies": {
         "@eslint/js": "^9.36.0",

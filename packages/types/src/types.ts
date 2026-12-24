@@ -161,7 +161,6 @@ export const OrgDataSchema = z.object({
   subscriptionStatus: z.string().nullable(),
   defaultPursuitLength: z.number(),
   trackableEnabled: z.boolean(),
-  trackableOrgId: z.string().nullable(),
   organizationId: z.string(),
   duties: z.array(DutySchema).optional(),
   defaultClassFlag: flagSchema,
@@ -400,62 +399,3 @@ export const invitationSchema = z.object({
   teamId: z.string().optional(),
 });
 export type Invitation = z.infer<typeof invitationSchema>;
-
-////////// Trackable types //////////
-
-export const WaypointSchema = z.object({
-  id: z.string(),
-  eventId: z.string(),
-  name: z.string(),
-  lat: z.number(),
-  lon: z.number(),
-  radius: z.number(),
-  sequence: z.number(),
-  isDeleted: z.boolean(),
-});
-export type Waypoint = z.infer<typeof WaypointSchema>;
-
-export const DeviceSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  isDeleted: z.boolean(),
-  product: z.any().optional().nullable(),
-  firmwareVersion: z.any().optional().nullable(),
-});
-export type Device = z.infer<typeof DeviceSchema>;
-
-export const TrackerSchema = z.object({
-  id: z.string(),
-  position: PositionSchema,
-  battery: z.number().optional(),
-  gps: z.number().optional(),
-  chargeStatus: z.number().optional(),
-  timestamp: z.number().optional(),
-});
-export type Tracker = z.infer<typeof TrackerSchema>;
-
-export const TEventSchema = z.object({
-  id: z.string(),
-  organisation: z.any(),
-  name: z.string(),
-  eventType: z.number(),
-  startTime: z.number().optional(),
-  endTime: z.number().optional(),
-  waypoints: z.array(z.any()),
-  participants: z.array(z.any()),
-  isSailviz: z.boolean(),
-  isRunning: z.boolean(),
-  isDeleted: z.boolean(),
-});
-export type TEvent = z.infer<typeof TEventSchema>;
-
-export const ParticipantSchema = z.object({
-  id: z.string(),
-  eventId: z.string(),
-  name: z.string().nullable(),
-  data: z.any(),
-  isDeleted: z.boolean(),
-  Device: DeviceSchema.nullable(),
-  position: z.array(PositionSchema).optional(),
-});
-export type Participant = z.infer<typeof ParticipantSchema>;

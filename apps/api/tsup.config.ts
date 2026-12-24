@@ -8,6 +8,7 @@ export default defineConfig({
   bundle: true,
   splitting: false,
   clean: true,
-  noExternal: [/^@sailviz\//],
+  // @trackable/contract is a private git package, so the server can't install it.
+  noExternal: [/^@sailviz\//, "@trackable/contract"],
   external: ["@prisma/client", "prisma"],
 });

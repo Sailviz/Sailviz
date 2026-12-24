@@ -13,6 +13,7 @@ import * as Types from '@sailviz/types'
 import RaceTimer from '@components/layout/race/raceTimer'
 import useWebSocket from '@hooks/use-ws'
 import { trackable_ws_server, ws_server } from '@components/URL'
+import { TrackableWarning } from '@components/TrackableWarning'
 
 enum raceStateType {
     running,
@@ -527,6 +528,7 @@ function Page() {
                     <div className=' text-4xl font-bold px-1 cursor-pointer'>SailViz </div>
                 </div>
             </nav>
+            <TrackableWarning />
             <main className='flex items-stretch w-full h-full'>
                 <RetireModal isOpen={retireModal} onSubmit={retireBoat} result={activeResult} onClose={() => setRetireModal(false)} />
 

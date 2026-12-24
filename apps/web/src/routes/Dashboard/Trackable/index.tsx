@@ -4,11 +4,9 @@ import { PageSkeleton } from '@components/layout/PageSkeleton'
 import { AVAILABLE_PERMISSIONS, userHasPermission } from '@components/helpers/users'
 import { title } from '@components/layout/home/primitaves'
 import { type Session } from '@sailviz/auth/client'
-import { useEffect, useState } from 'react'
-import { Input } from '@components/ui/input'
-import { ActionButton } from '@components/ui/action-button'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
+import { TrackableConnection } from '@components/TrackableConnection'
 import BuoyTable from '@components/tables/BuoyTable'
 import CreateBuoyDialog from '@components/layout/dashboard/CreateBuoyModal'
 
@@ -16,21 +14,6 @@ function Page() {
     const session: Session = useLoaderData({ from: `__root__` })
 
     const { data: org } = useQuery(orpcClient.organization.session.queryOptions())
-
-    const orgDataMutation = useMutation(orpcClient.organization.orgData.update.mutationOptions())
-
-    const [trackableOrgId, setTrackableOrgId] = useState<string>('')
-
-    const updateOrgIg = async () => {
-        if (!org) return
-        await orgDataMutation.mutateAsync({ ...org.orgData!, trackableOrgId })
-    }
-
-    useEffect(() => {
-        if (org) {
-            setTrackableOrgId(org.orgData!.trackableOrgId || '')
-        }
-    }, [org])
 
     if (session == undefined || org == null) {
         return <PageSkeleton />
@@ -57,8 +40,7 @@ function Page() {
             <div className='p-6'>
                 <h1 className={title({ color: 'blue' })}>Trackable Settings</h1>
             </div>
-            <Input className='mx-6 mb-4' placeholder='Trackable Org Id' value={trackableOrgId} onChange={v => setTrackableOrgId(v.target.value)} />
-            <ActionButton before='Save' during='Saving' after='Saved' action={updateOrgIg} />
+            <TrackableConnection />
             <BuoyTable />
             <CreateBuoyDialog />
         </div>

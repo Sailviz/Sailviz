@@ -28,7 +28,6 @@ function Page() {
     const FleetSettingsCreation = useMutation(orpcClient.fleet.settings.create.mutationOptions())
     const createRaceMutation = useMutation(orpcClient.race.create.mutationOptions())
     const createEventMutation = useMutation(orpcClient.trackable.event.create.mutationOptions())
-    const updateEventMutation = useMutation(orpcClient.trackable.event.update.mutationOptions())
     const updateRaceMutation = useMutation(orpcClient.race.update.mutationOptions())
     const queryClient = useQueryClient()
 
@@ -64,24 +63,14 @@ function Page() {
 
     const createRace = async () => {
         const race = await createRaceMutation.mutateAsync({ seriesId })
-        if (org?.orgData?.trackableEnabled && org.orgData.trackableOrgId) {
-            // create event in trackable
-            const event = await createEventMutation.mutateAsync({
-                orgId: org.orgData.trackableOrgId,
-                name: race.series?.name + ' - ' + race.number.toString()
-            })
-            await updateEventMutation.mutateAsync({
-                id: event.id,
-                name: event.name,
-                eventType: 1, //force handicap for now.
-                isSailviz: true,
-                loop: true
-            })
-            console.log('created event', event)
-            await updateRaceMutation.mutateAsync({
-                ...race,
-                trackableEventId: event.id
-            })
+        if (org?.orgData?.trackableEnabled) {
+            // The race goes ahead without tracking if Trackable can't be reached.
+            try {
+                const event = await createEventMutation.mutateAsync({ name: race.series?.name + ' - ' + race.number.toString() })
+                await updateRaceMutation.mutateAsync({ ...race, trackableEventId: event.id })
+            } catch (error) {
+                alert(`Race added, but it won't be tracked: ${error instanceof Error ? error.message : 'unknown error'}`)
+            }
         }
         await queryClient.invalidateQueries({
             queryKey: orpcClient.series.find.key({ type: 'query', input: { seriesId: seriesId } })

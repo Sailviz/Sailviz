@@ -9,15 +9,19 @@ import * as Types from '@sailviz/types'
 import dayjs from 'dayjs'
 import { Switch } from '@components/ui/switch'
 
+type Participant = { id: string; name: string; position?: Types.Position[] }
+
 export default function ParticipantMap({ raceId, windowHeight, participantId }: { raceId: string; windowHeight: number; participantId: string }) {
     const ZOOM_LEVEL = 9
 
     const race = useQuery(orpcClient.race.find.queryOptions({ input: { raceId } })).data
-    const event = useQuery(orpcClient.trackable.event.find.queryOptions({ input: { eventId: race!.trackableEventId! } })).data
+    // The race isn't loaded yet when the map first opens.
+    const eventId = race?.trackableEventId ?? ''
+    const event = useQuery(orpcClient.trackable.event.find.queryOptions({ input: { eventId }, enabled: eventId !== '' })).data
 
     const getParticipantPositionsMutation = useMutation(orpcClient.trackable.participant.positions.mutationOptions())
     const { data: participant } = useQuery(orpcClient.trackable.participant.find.queryOptions({ input: { participantId } }))
-    const [participantData, setParticipantData] = useState<Types.Participant>({} as Types.Participant)
+    const [participantData, setParticipantData] = useState<Participant>({} as Participant)
     const [currentPosition, setCurrentPosition] = useState<LatLngExpression | null>(null)
     const [isPlaying, setIsPlaying] = useState(false)
     const [playbackSpeed, setPlaybackSpeed] = useState(1) // Playback speed multiplier
@@ -26,14 +30,14 @@ export default function ParticipantMap({ raceId, windowHeight, participantId }: 
 
     const [highres, setHighres] = useState(true)
 
-    async function fetchParticipantPositions(participant: Types.Participant, live: boolean): Promise<Types.Participant> {
+    async function fetchParticipantPositions(participant: Participant, live: boolean): Promise<Participant> {
         console.log(event)
         console.log(participant)
         let positions = await getParticipantPositionsMutation.mutateAsync(
             {
                 participantId: participant.id,
-                start: live ? '-10m' : dayjs(event?.startTime! * 1000).toISOString(),
-                stop: live ? dayjs().toISOString() : dayjs(event?.endTime! * 1000).toISOString(),
+                start: live ? '-10m' : dayjs(event?.startedAt).toISOString(),
+                stop: live ? dayjs().toISOString() : dayjs(event?.finishedAt).toISOString(),
                 highres: highres
             },
             {
@@ -51,10 +55,10 @@ export default function ParticipantMap({ raceId, windowHeight, participantId }: 
     useEffect(() => {
         console.log('Event data:', event)
         let mounted = true
-        if (event && !event.isRunning && event.endTime != 0) {
+        if (event?.status === 'FINISHED' && participant) {
             const fetchAll = async () => {
                 try {
-                    const results = await fetchParticipantPositions(participant!, false)
+                    const results = await fetchParticipantPositions(participant, false)
                     console.log('Fetched participant positions', results)
                     if (mounted) setParticipantData(results)
                 } catch (err) {

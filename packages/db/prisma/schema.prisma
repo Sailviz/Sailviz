@@ -129,6 +129,8 @@ model Organization {
   orgDataId         String?             @unique
   tags              Tag[]
   flags             Flag[]
+
+  trackableConnection TrackableConnection?
 }
 
 model orgData {
@@ -145,6 +147,18 @@ model orgData {
   defaultClassFlagId       String
   defaultPreparatoryFlag   Flag         @relation("OrgDataDefaultPreparatoryFlag", fields: [defaultPreparatoryFlagId], references: [id])
   defaultPreparatoryFlagId String
+}
+
+// A club's link to Trackable. Kept out of orgData, which is sent to browsers: the
+// key must never leave the API.
+model TrackableConnection {
+  orgId        String       @id
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  apiKey       String
+  // The first characters of the key, to show which one is in use.
+  keyStart     String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 }
 
 model Duties {

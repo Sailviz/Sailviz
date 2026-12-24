@@ -2,6 +2,15 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import * as Types from "@sailviz/types";
+import * as Trackable from "@trackable/contract";
+
+const TrackableConnectionSchema = z.object({
+  // Turned on for the club by a platform admin.
+  enabled: z.boolean(),
+  // The key's first characters, to tell keys apart. The key is never sent out.
+  keyStart: z.string().nullable(),
+  updatedAt: z.date().nullable(),
+});
 
 export const ORPCcontract = {
   lap: {
@@ -492,19 +501,48 @@ export const ORPCcontract = {
       .output(Types.ReducedUserSchema.array()),
   },
   trackable: {
+    // Whether the caller's club can reach Trackable.
+    status: oc.output(
+      z.object({
+        state: z.enum(["off", "noKey", "connected", "rejected", "unreachable"]),
+      }),
+    ),
+    // The club's API key. Club owners only.
+    connection: {
+      find: oc.output(TrackableConnectionSchema),
+      // Checks the key with Trackable before saving it.
+      save: oc
+        .input(
+          z.object({
+            apiKey: z
+              .string()
+              .trim()
+              .max(200)
+              .regex(/^tk_[A-Za-z0-9_-]+$/, "Trackable keys start with tk_"),
+          }),
+        )
+        .output(TrackableConnectionSchema),
+      remove: oc,
+    },
+    // Platform admins only.
+    setEnabled: oc.input(z.object({ orgId: z.string(), enabled: z.boolean() })),
     participant: {
       create: oc
         .input(
           z.object({
             eventId: z.string(),
             deviceId: z.string().nullable(),
-            name: z.string().optional(),
+            name: z.string().min(1),
           }),
         )
-        .output(z.any()),
-      find: oc
-        .input(z.object({ participantId: z.string() }))
-        .output(Types.ParticipantSchema),
+        .output(Trackable.ParticipantSchema.pick({ id: true })),
+      find: oc.input(z.object({ participantId: z.string() })).output(
+        Trackable.ParticipantSchema.pick({
+          id: true,
+          eventId: true,
+          name: true,
+        }),
+      ),
       positions: oc
         .input(
           z.object({
@@ -514,61 +552,29 @@ export const ORPCcontract = {
             highres: z.boolean(),
           }),
         )
-        .output(z.array(Types.PositionSchema)),
+        .output(z.array(Trackable.PositionSchema)),
     },
     event: {
+      // Made for the caller's club.
       create: oc
-        .input(
-          z.object({
-            orgId: z.string(),
-            name: z.string(),
-          }),
-        )
-        .output(Types.TEventSchema),
-      update: oc.input(
-        z.object({
-          id: z.string(),
-          name: z.string().optional(),
-          eventType: z.number().optional(),
-          isSailviz: z.boolean().optional(),
-          loop: z.boolean().optional(),
+        .input(z.object({ name: z.string() }))
+        .output(Trackable.TEventSchema.pick({ id: true })),
+      // Only what the track viewer needs: anyone logged in can call this.
+      find: oc.input(z.object({ eventId: z.string() })).output(
+        Trackable.TEventSchema.pick({
+          id: true,
+          name: true,
+          status: true,
+          startedAt: true,
+          finishedAt: true,
         }),
       ),
-      find: oc
-        .input(z.object({ eventId: z.string() }))
-        .output(Types.TEventSchema),
     },
     device: {
+      // orgId is the SailViz club.
       list: oc
         .input(z.object({ orgId: z.string() }))
-        .output(z.array(Types.DeviceSchema)),
-      positions: oc
-        .input(
-          z.object({
-            deviceId: z.string(),
-            start: z.string(),
-            stop: z.string(),
-            highres: z.boolean(),
-          }),
-        )
-        .output(z.array(Types.PositionSchema)),
-    },
-    waypoint: {
-      setEvent: oc.input(
-        z.object({
-          waypoints: z.array(
-            z.object({
-              order: z.number(),
-              name: z.string(),
-              lat: z.number(),
-              lon: z.number(),
-              blat: z.number().optional(),
-              blon: z.number().optional(),
-            }),
-          ),
-          eventId: z.string(),
-        }),
-      ),
+        .output(z.array(Trackable.DeviceSchema.pick({ id: true, name: true }))),
     },
   },
 } as const;
