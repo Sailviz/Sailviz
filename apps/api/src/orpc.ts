@@ -56,16 +56,21 @@ export const authed = base.use(async ({ context, next }) => {
 // read from the database because the session can be cached in the browser's
 // cookie, so taking the role away takes effect immediately.
 export const adminOnly = authed.use(async ({ context, next }) => {
+  await assertAdmin(context.auth);
+  return next();
+});
+
+// The same check, for procedures where only some requests need an admin.
+export async function assertAdmin(auth: AuthInfo): Promise<void> {
   const user = await prisma.user.findUniqueOrThrow({
-    where: { id: context.auth.userId },
+    where: { id: auth.userId },
     select: { role: true },
   });
   const roles = (user.role ?? "").split(",").map((role) => role.trim());
   if (!roles.includes("admin")) {
     throw new ORPCError("FORBIDDEN", { message: "Admin only" });
   }
-  return next();
-});
+}
 
 // The caller's active club, or an error if none is selected.
 export function requireOrg(auth: AuthInfo): string {

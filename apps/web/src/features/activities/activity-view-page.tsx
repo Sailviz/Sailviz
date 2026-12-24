@@ -28,6 +28,8 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
     // Lap or leg picked in the tables, highlighted on the map
     const [selection, setSelection] = useState<TrackSelection | null>(null)
     const [analyseError, setAnalyseError] = useState<string | null>(null)
+    // The API only lets the owner change an activity
+    const isOwner = !!activity && activity.user?.id === session?.user?.id
     const lapAnalysis = lapsOf(activity?.activityAnalysis)
 
     const updateActivity = async ({ title, description }: { title: string; description: string }) => {
@@ -47,7 +49,7 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
             return
         }
 
-        const activity = await uploadGPXFile(file, session.user.id, activityId)
+        const activity = await uploadGPXFile(file, activityId)
         if (!activity) {
             console.error('Failed to upload activity')
             return
@@ -99,6 +101,7 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
                 <div className='flex items-start justify-between'>
                     <ActivityHeader
                         activity={activity}
+                        canEdit={isOwner}
                         onSave={(title, description) => {
                             updateActivity({
                                 title,
@@ -107,19 +110,15 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
                         }}
                     />
                 </div>
-                <UploadGPX />
+                {isOwner && <UploadGPX />}
                 <Separator />
-                <ActivityMap
-                    raceId={null}
-                    windowHeight={600}
-                    activityId={activityId}
-                    selection={selection}
-                    canEditMarks={!!activity && activity.user?.id === session?.user?.id}
-                />
+                <ActivityMap raceId={null} windowHeight={600} activityId={activityId} selection={selection} canEditMarks={isOwner} />
             </div>
-            <Button onClick={analyseActivity} disabled={analyseActivityMutation.isPending}>
-                {analyseActivityMutation.isPending ? 'Recalculating…' : 'Re-Calculate Stats'}
-            </Button>
+            {isOwner && (
+                <Button onClick={analyseActivity} disabled={analyseActivityMutation.isPending}>
+                    {analyseActivityMutation.isPending ? 'Recalculating…' : 'Re-Calculate Stats'}
+                </Button>
+            )}
             {analyseError && <div className='text-sm text-destructive'>{analyseError}</div>}
             <div>Distance: {activity?.activityAnalysis ? (activity.activityAnalysis.distance / 1852).toFixed(1) + ' NM' : 'unknown'}</div>
             <div>Max Speed: {activity?.activityAnalysis ? (activity.activityAnalysis.maxSpeed * 1.94384449).toFixed(1) + ' Kn' : 'unknown'}</div>

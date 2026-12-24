@@ -27,7 +27,7 @@ function Page() {
             return
         }
 
-        const activity = await uploadGPXFile(file, session.user.id, activityId)
+        const activity = await uploadGPXFile(file, activityId)
         if (!activity) {
             console.error('Failed to upload activity')
             return

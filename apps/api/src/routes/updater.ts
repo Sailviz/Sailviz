@@ -49,6 +49,11 @@ export function registerUpdaterRoutes(app: express.Express) {
       res.status(400).json({ error: "Missing key query parameter" });
       return;
     }
+    // Only installers and their signatures, not anything else in the bucket.
+    if (!/\.exe(\.sig)?$/.test(key)) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
 
     try {
       const response = await fetchMinioResponse(

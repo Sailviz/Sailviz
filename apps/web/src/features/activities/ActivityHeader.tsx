@@ -5,7 +5,7 @@ import { Button } from '@components/ui/button'
 import { Input } from '@components/ui/input'
 import { Textarea } from '@components/ui/textarea'
 
-export function ActivityHeader({ activity, onSave }: { activity: Types.Activity; onSave: (title: string, description: string) => void }) {
+export function ActivityHeader({ activity, canEdit, onSave }: { activity: Types.Activity; canEdit: boolean; onSave: (title: string, description: string) => void }) {
     const [editing, setEditing] = useState(false)
     const [title, setTitle] = useState(activity?.title ?? '')
     const [description, setDescription] = useState(activity?.description ?? '')
@@ -29,9 +29,11 @@ export function ActivityHeader({ activity, onSave }: { activity: Types.Activity;
                         <p className='text-sm text-muted-foreground'>{activity?.description}</p>
                     </div>
 
-                    <Button onClick={() => setEditing(true)} className=''>
-                        <Edit2 className='h-4 w-4 text-muted-foreground hover:text-foreground' />
-                    </Button>
+                    {canEdit && (
+                        <Button onClick={() => setEditing(true)} className=''>
+                            <Edit2 className='h-4 w-4 text-muted-foreground hover:text-foreground' />
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div className='flex items-start gap-2'>

@@ -1,7 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import * as config from "../config";
-import { authed, base } from "../orpc";
-import { randomUUID } from "crypto";
+import { authed, type AuthInfo } from "../orpc";
 import { Client as MinioClient } from "minio";
 import prisma, { Prisma } from "@sailviz/db";
 import { XMLParser } from "fast-xml-parser";
@@ -21,9 +20,26 @@ const minioClient = new MinioClient({
     (config.MINIO_SECRET_KEY as string) || process.env.MINIO_SECRET_KEY || "",
 });
 
-export const activity_createUploadUrl = base.activity.createUploadUrl.handler(
-  async ({ input }) => {
-    const key = `activity/${input.userId}/${input.activityId}`;
+// The activity, if it's the caller's own. Only its owner can change it.
+async function findOwnActivity(auth: AuthInfo, activityId: string) {
+  const activity = await prisma.activity.findFirst({
+    where: { id: activityId, userId: auth.userId },
+  });
+  if (!activity) {
+    throw new ORPCError("NOT_FOUND", { message: "Activity not found" });
+  }
+  return activity;
+}
+
+// Where an activity's GPX is stored. Never taken from the request, which could
+// name someone else's file.
+function gpxKey(activity: { id: string; userId: string }) {
+  return `activity/${activity.userId}/${activity.id}`;
+}
+
+export const activity_createUploadUrl = authed.activity.createUploadUrl.handler(
+  async ({ input, context }) => {
+    const key = gpxKey(await findOwnActivity(context.auth, input.activityId));
 
     const presigned = await minioClient.presignedPutObject(
       config.MINIO_BUCKET_SAILVIZ,
@@ -48,9 +64,10 @@ async function streamToString(stream: NodeJS.ReadableStream): Promise<string> {
 
 export const activity_saveMetadata = authed.activity.saveMetadata.handler(
   async ({ context, input }) => {
+    const key = gpxKey(await findOwnActivity(context.auth, input.activityId));
     const gpxStream = await minioClient.getObject(
       config.MINIO_BUCKET_SAILVIZ,
-      input.s3key,
+      key,
     );
 
     const gpxString = await streamToString(gpxStream);
@@ -88,11 +105,10 @@ export const activity_saveMetadata = authed.activity.saveMetadata.handler(
         id: input.activityId,
       },
       data: {
-        s3Key: input.s3key,
+        s3Key: key,
         startTime: startTime,
         endTime: endTime,
         type: "Sail",
-        userId: context.auth.userId,
       },
       include: {
         activityAnalysis: true,
@@ -118,33 +134,15 @@ export const activity_saveMetadata = authed.activity.saveMetadata.handler(
 );
 
 export const activity_analyse = authed.activity.analyse.handler(
-  async ({ input }) => {
-    const activity = await prisma.activity.findUnique({
-      where: {
-        id: input.activityId,
-      },
-    });
-    if (activity == null) {
-      return { ok: false };
-    }
+  async ({ input, context }) => {
+    await findOwnActivity(context.auth, input.activityId);
     return { ok: await analyseAndWait(input.activityId) };
   },
 );
 
 export const activity_setMarks = authed.activity.setMarks.handler(
   async ({ input, context }) => {
-    const activity = await prisma.activity.findUnique({
-      where: {
-        id: input.activityId,
-      },
-    });
-    if (!activity) {
-      throw new ORPCError("NOT_FOUND");
-    }
-    // Only the activity's owner can change its marks
-    if (activity.userId !== context.auth.userId) {
-      throw new ORPCError("FORBIDDEN");
-    }
+    await findOwnActivity(context.auth, input.activityId);
     await prisma.activity.update({
       where: {
         id: input.activityId,
@@ -188,17 +186,8 @@ export const activity_create = authed.activity.create.handler(
   },
 );
 
-export const activity_getURL = base.activity.getURL.handler(
-  async ({ input }) => {
-    const presignedUrl = await minioClient.presignedGetObject(
-      config.MINIO_BUCKET_SAILVIZ,
-      input.s3key,
-    );
-    return presignedUrl;
-  },
-);
-
-export const activity_find = base.activity.find.handler(async ({ input }) => {
+// Anyone logged in can see activities and their GPS tracks, but not the public.
+export const activity_find = authed.activity.find.handler(async ({ input }) => {
   const activity = await prisma.activity.findUnique({
     where: {
       id: input.activityId,
@@ -221,14 +210,7 @@ export const activity_find = base.activity.find.handler(async ({ input }) => {
 
 export const activity_update = authed.activity.update.handler(
   async ({ input, context }) => {
-    const activity = await prisma.activity.findUnique({
-      where: {
-        id: input.id,
-      },
-    });
-    if (!activity) {
-      throw new ORPCError("NOT_FOUND");
-    }
+    await findOwnActivity(context.auth, input.id);
     return prisma.activity.update({
       where: {
         id: input.id,
@@ -250,7 +232,7 @@ export const activity_update = authed.activity.update.handler(
   },
 );
 
-export const activity_positions = base.activity.positions.handler(
+export const activity_positions = authed.activity.positions.handler(
   async ({ input }) => {
     const activity = await prisma.activity.findUnique({
       where: {
@@ -293,23 +275,15 @@ export const activity_positions = base.activity.positions.handler(
   },
 );
 
-export const activity_linkToResult = base.activity.linkToResult.handler(
-  async ({ input }) => {
-    const activity = await prisma.activity.findUnique({
-      where: {
-        id: input.activityId,
-      },
-    });
-    if (!activity) {
-      throw new ORPCError("NOT_FOUND");
-    }
-    const result = await prisma.result.findUnique({
-      where: {
-        id: input.resultId,
-      },
+export const activity_linkToResult = authed.activity.linkToResult.handler(
+  async ({ input, context }) => {
+    await findOwnActivity(context.auth, input.activityId);
+    const result = await prisma.result.findFirst({
+      where: { id: input.resultId, userId: context.auth.userId },
+      select: { id: true },
     });
     if (!result) {
-      throw new ORPCError("NOT_FOUND");
+      throw new ORPCError("NOT_FOUND", { message: "Result not found" });
     }
     await prisma.activity.update({
       where: {

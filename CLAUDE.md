@@ -1,0 +1,156 @@
+# SailViz
+
+Sailing club race management: sign-on, start sequences, lap and finish recording, handicap and pursuit results, live
+results screens, and sailors' own GPS activities (upload, analysis, social feed). Runs as a web app and as a Tauri
+app (Windows and Android). Trackable (`Z:\Trackable`, separate repo) supplies LoRa trackers; SailViz is an ordinary
+API client of it. `HANDOVER.md` describes that connection. Where it and this file disagree about SailViz, trust this
+file, then the code.
+
+## Never touch production
+
+- Test only locally or on `dev.sailviz.com` / `api.dev.sailviz.com`. Never open, call or deploy to `sailviz.com` or
+  `api.sailviz.com`.
+- Don't run `Production-BuildandDeploy.ps1` or any `*:prod*` script. The user deploys, to dev as well.
+- **Generated config is sticky.** `packages/{db,auth,queue,activity}` bake `src/config.ts` into `dist`, for whichever
+  environment was built last. After a production build, `pnpm --filter worker dev` uses the production database (its
+  `predev` doesn't rebuild `db`), and the web app alone uses the production auth server. `pnpm dev:dev:web` starts all
+  three at once, so the worker can load the old `db` build before the API's `predev` replaces it.
+  - Before running anything, check the `DATABASE_URL` host in `packages/db/dist/config.js` (print the host only) and
+    `BASE_URL` in `packages/auth/src/config.ts`.
+  - If either is production, run `pnpm --filter @sailviz/db build` and `pnpm --filter @sailviz/auth build` with
+    `NODE_ENV` unset. That gives development config.
+
+| | Local (`development`) | dev.sailviz.com (`test`) | Production |
+|---|---|---|---|
+| API | `localhost:3000` | 192.168.3.185 | 192.168.3.15 |
+| Web | `localhost:5173` | 192.168.3.42 | 192.168.3.16 |
+| Worker | local | 192.168.3.44 | 192.168.3.46 |
+| MySQL | 192.168.3.193 | **same as local** | 192.168.3.18 |
+| InfluxDB bucket (192.168.3.108) | `activities-dev` | `activities-dev` | `activities` |
+| Queue prefix (Redis 192.168.3.25) | `DEV_` | `TEST_` | `PROD_` |
+| MinIO (`assets.sailviz.com`), bucket `sailviz` | shared | shared | **shared** |
+| Trackable | `api.dev.trackable.uk` | same | **same** |
+
+- Local and dev share one database: a local schema push or data change shows on dev straight away.
+- MinIO is shared with production. Uploading an activity or image from local or dev writes to production's bucket.
+  Small test uploads are fine, but **never delete or overwrite anything in it**, including your own test files.
+
+## Layout (pnpm workspace)
+
+- `apps/api` (`@sailviz/api`): Express 5 + oRPC on port 3000, plus a `ws` server on 4001 for the start horn.
+  - `src/contract.ts`: the oRPC contract, and **the source of truth for the API**. The web imports it from source
+    through a tsconfig path, so changes show up as type errors there.
+  - `src/contract-implement.ts`: maps the contract to handlers in `src/routes/*`.
+  - `src/orpc.ts`: login and club checks, laid out like Trackable (`authed`, `adminOnly`, `requireOrg`,
+    `requireOrgOwner`, `assertOrgOwns`).
+    The only place that calls `implement()`; route files import `base` (public) or `authed` from it.
+    `src/raceAccess.ts`: who may run a race, including the demo exception and sailors entering themselves.
+  - `src/routes/trackable.ts`, `trackable-contract.ts`: the Trackable proxy and a hand-copied, outdated contract.
+  - `src/routes/updater.ts`: desktop app updates, served from MinIO.
+- `apps/web`: Vite, React 19, TanStack Router/Query, shadcn, react-leaflet. `src/routeTree.gen.ts` is generated.
+  - `routes/HRace`: handicap race control. `routes/PRace`: pursuit. `routes/SignOn`: club sign-on.
+    `routes/Demo`: practice mode. `routes/club`, `routes/Cast`: public results and screens.
+  - `routes/Dashboard` (club) and `routes/dashboard` (home, me) are both in git, differing only by case. Windows
+    shows one folder; Linux would show two. Keep each file's tracked path when editing.
+- `apps/worker`: BullMQ worker that runs activity analysis.
+- `apps/desktop`: Tauri 2 wrapper around the web build. The Android app reads trackers over NFC.
+- `packages/db`: Prisma 6 (MySQL) and the client, which adds includes to `user` and `organization` finds.
+- `packages/auth`: better-auth 1.4 server and client. Tauri signs in with a bearer token from `localStorage`.
+- `packages/activity`: GPX parsing and analysis (wind, tacks, gybes, laps, legs). `packages/queue`: BullMQ.
+- `packages/types`: zod 4 schemas shared by the API and web.
+
+Data: MySQL for everything relational, InfluxDB for activity positions (tag `activityId`), MinIO for GPX files, images
+and desktop releases.
+
+## Run, check, deploy
+
+- Dev: `pnpm dev:dev:web` (API, web and worker). Read the config warning above first.
+- Typecheck: `npx tsc --noEmit -p .` in `packages/*`, `apps/api` and `apps/worker`; in `apps/web`,
+  `npx tsc --noEmit -p tsconfig.app.json`. On 2026-12-24 all passed except `packages/activity`: a worker build with
+  `NODE_ENV=test` or `production` leaves its `src/config.ts` empty, because only `.env.development` exists there.
+  `pnpm --filter @sailviz/activity generateConfig` fixes that.
+- The API and worker load the packages from `dist`, so rebuild a package after changing it. The web reads `types`,
+  `auth` and the API contract from source.
+- Prisma: `pnpm prismagenerate`, `pnpm prismapush` (`db push`, no migrations). Push reads `packages/db/.env`, the
+  shared dev database: ask first. If `db push` can't make a change safely, write a SQL script with its run order.
+- `src/config.ts` files are generated from `.env.<NODE_ENV>`, gitignored, and **contain secrets**. Don't print or
+  edit them, and leave them out of wildcards.
+- Dev deploy: `Test-BuildandDeploy.ps1`, run by the user. Before debugging dev, ask what is deployed there.
+- **No test code in the repo**: no test files, configs or dependencies. Check logic with throwaway `tsx` scripts
+  outside the repo. The Cypress folder is old; don't extend it.
+
+## Working with the user
+
+- **Never run `git commit`.** One feature at a time; check the previous one is committed before starting the next.
+- Show a plan before changing code. Ask design questions, numbered continuously across messages, each with a
+  recommendation. Don't re-ask answered ones.
+- After each change: typecheck, say what was and wasn't tested, and list deploy steps.
+- Don't change the Trackable repo from here unless asked.
+
+## Conventions
+
+- Contract first: `contract.ts`, then the handler, then the web.
+- `new ORPCError("CODE", { message })`. Existing calls such as `new ORPCError("Org not found")` pass the message as
+  the code, which gives a 500.
+- Web: 4 spaces, single quotes, no semicolons, width 175 (`apps/web/.prettierrc`). API and packages: Prettier
+  defaults. Don't reformat whole files.
+- Units: race and lap times are unix **seconds**; `Activity.startTime`/`endTime` are seconds; positions and analysis
+  times are **ms**. `Race.Time` is a string, compared as text.
+- The active club is `session.session.activeOrganizationId`. Platform admins have `user.role` = `admin`. The old
+  `admin-id` club gives no rights; the web only hides it.
+- Comments explain why, in plain sentences.
+
+## Decisions (and why)
+
+- **Races:** any member of the club can run them, using their active club. Other clubs' records are `NOT_FOUND`.
+  Public pages (results, cast) keep their open reads.
+- **Sailors without membership** can enter themselves and edit only that entry, not its scoring, until the start
+  sequence begins. Clubhouse screens use a shared club login, which the API can't tell from the race officer's, so
+  only the web closes sign-on there.
+- **Practice mode** (`/Demo`) may run races in `globalConfig.demoSeriesId` without membership.
+- **Platform admins** use better-auth's admin role, as Trackable does. Easier to maintain alike. `adminOnly` reads the
+  role from the database, so removing it works at once. Every page under `/admin` is guarded by `routes/admin/route.tsx`.
+- **Boats and flags** without an `orgId` are standard ones, shared by all clubs and changed only by platform admins.
+  Clubs add their own (`boat.org.*`, `flag.org.*`). `BoatOverride` holds a club's handicap for a boat.
+- **Activities:** anyone logged in can see them and their GPS tracks; the public can't. Only the owner changes them.
+- **Stored files:** the server always works out file names (`gpxKey`, `imageKey`), never the browser. `image.getURL` is
+  public, so it only gives links to images. Club images need a club owner, public ones a platform admin.
+- **Club roles** are owner and member (better-auth's club `admin` role isn't used). Owners change settings: everything in
+  the web's Settings menu, checked by `requireOrgOwner` in the API and `OwnerOnly` in the web. Members run races. The
+  shared clubhouse login should be a member.
+- **People** can only change their own account, profiles, likes and follows. `user.update` ignores the email.
+- **Trackable:** contract tag `contract-v1.1.0`; the dev Trackable everywhere for now. Resetting a race leaves its event
+  running. If Trackable is down, racing carries on with a warning. Boat cards should show tracker status.
+- All of this goes to production together, with the new Trackable.
+
+## Trackable today
+
+- `Race.trackableEventId` and `Result.trackableParticipantId` link the two systems.
+- Only "Add Race" on a series page creates a Trackable event. `CreateEventModal` doesn't, so its races have none.
+- `HRace` sends start and stop over a browser WebSocket; `PRace` sends start but never stop. Trackable now ignores
+  both.
+- The proxy sends no API key, and its copied schemas need fields Trackable has removed (`isRunning`, `eventType`,
+  `waypoints`), so its calls fail against current Trackable.
+- Trackable rules that affect SailViz: FINISHED is final; trackers can only be assigned while DRAFT; a tracker can be
+  in one running event, and on one participant per event.
+
+## Known problems
+
+Found by reading the code on 2026-12-24. Not fixed.
+
+- `organization.create` (admin "Create New Club") makes a club without `orgData`, which club pages expect, and ignores the
+  admin account shown in the form. The admin club page lists members through better-auth, which only allows members.
+- `activity.positions` leaves out a track's last point, because InfluxDB's `stop` is exclusive.
+- `series.delete` fails with a foreign key error for a series that has races. No page uses it.
+- `userHasPermission()` in the web returns true for any logged-in user.
+- In better-auth endpoints, `ctx.json(body, { status })` ignores the status and sends 200. Throw `APIError` instead.
+- `ws.ts` has no login, sends every hoot to all connected horns whatever the `orgId`, and doesn't catch invalid JSON.
+- `auth/src/plugin.ts`: `sessionByToken` cuts the bearer header with `slice(2, 32)`, so it can't match a token.
+  Session tokens are also written to the log.
+- The session cookie cache lasts a year, so a revoked session may keep working (until it
+  expires, 7 days). That includes a banned user, and better-auth's own admin calls after the role is removed.
+- Renewing a session (better-auth does it about daily) fails if several requests do it at once: MariaDB error 1020, seen
+  as a 500. Cookie logins mostly avoid it through the cache; bearer (Tauri) logins may not.
+- `/dashboard/Trackable` saves through `organization.update` with `orgData` nested in it, which Prisma probably
+  rejects (not run). Nothing in the app sets `trackableEnabled`.
+- `/autoLogin/$UUID` calls `authByUuid`, which the auth plugin doesn't have.

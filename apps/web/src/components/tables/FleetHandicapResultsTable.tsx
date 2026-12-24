@@ -158,14 +158,14 @@ const FleetHandicapResultsTable = ({ fleetId, editable, advancedEdit, showTime }
         )
     })
 
-    const entryFileUploadHandler = async (e: ChangeEvent<HTMLInputElement>, userId: string, activityId: string) => {
+    const entryFileUploadHandler = async (e: ChangeEvent<HTMLInputElement>, activityId: string) => {
         const inputEl = e.target
         const file = inputEl.files?.[0]
         if (!file) {
             return
         }
 
-        const activity = await uploadGPXFile(file, userId, activityId)
+        const activity = await uploadGPXFile(file, activityId)
         if (!activity) {
             console.error('Failed to upload activity')
             return
@@ -179,6 +179,10 @@ const FleetHandicapResultsTable = ({ fleetId, editable, advancedEdit, showTime }
         id: 'Trackable',
         header: 'Map',
         cell: props => {
+            // GPS tracks are only for people who are logged in.
+            if (!session || 'error' in session) {
+                return <div className='text-center'>-</div>
+            }
             if (props.row.original.trackableParticipantId || props.row.original.activityId) {
                 return (
                     <Button
@@ -190,7 +194,7 @@ const FleetHandicapResultsTable = ({ fleetId, editable, advancedEdit, showTime }
                         <MapPin />
                     </Button>
                 )
-            } else if (session && !('error' in session)) {
+            } else {
                 if (props.row.original.userId == session.user.id && race?.trackableEventId != null) {
                     return (
                         <div className='flex flex-row'>
@@ -201,14 +205,12 @@ const FleetHandicapResultsTable = ({ fleetId, editable, advancedEdit, showTime }
                                 id='entryFileUpload'
                                 type='file'
                                 accept='.gpx'
-                                onChange={e => entryFileUploadHandler(e, props.row.original.userId!, props.row.original.activityId!)} //these should exist
+                                onChange={e => entryFileUploadHandler(e, props.row.original.activityId!)} //these should exist
                                 className='hidden'
                             />
                         </div>
                     )
                 }
-            } else {
-                return <div className='text-center'>-</div>
             }
         }
     })

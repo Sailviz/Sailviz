@@ -59,7 +59,7 @@ export default function CreateFlagDialog({ custom }: { custom: boolean }) {
 
                         <Input id='name' type='text' value={name} onChange={e => setName(e.target.value)} autoComplete='off' />
                     </div>
-                    <ImageUpload buttonText='upload Image' owner={OwnerType.public} category={ImageCategory.flag} s3key={setS3key} />
+                    <ImageUpload buttonText='upload Image' owner={custom ? OwnerType.organization : OwnerType.public} category={ImageCategory.flag} s3key={setS3key} />
                     {s3key !== '' && imageUrlQuery.data && <img src={imageUrlQuery.data} alt='' width={200} height={200} className='border-2'></img>}
                 </div>
                 <DialogFooter>

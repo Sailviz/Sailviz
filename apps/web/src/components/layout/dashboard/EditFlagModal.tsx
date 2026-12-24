@@ -57,7 +57,7 @@ export default function EditFlagDialog({ custom, flag, open, onClose }: { custom
 
                         <Input id='name' type='text' value={name} onChange={e => setName(e.target.value)} placeholder='J Bloggs' autoComplete='off' />
                     </div>
-                    <ImageUpload buttonText='Replace Image' owner={OwnerType.public} category={ImageCategory.flag} s3key={setS3key} />
+                    <ImageUpload buttonText='Replace Image' owner={custom ? OwnerType.organization : OwnerType.public} category={ImageCategory.flag} s3key={setS3key} />
                     {s3key !== '' && imageUrlQuery.data && <img src={imageUrlQuery.data} alt='' width={200} height={200} className='border-2'></img>}
                 </div>
                 <DialogFooter>

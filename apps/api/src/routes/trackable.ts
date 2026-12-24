@@ -39,7 +39,7 @@ export const trackable_participant_create =
   });
 
 export const trackable_participant_find =
-  base.trackable.participant.find.handler(async ({ input, context }) => {
+  authed.trackable.participant.find.handler(async ({ input, context }) => {
     const res = trackableClient.participant.find(input) as Promise<any>;
     return res;
   });
@@ -91,7 +91,7 @@ export const trackable_waypoint_setEvent =
   });
 
 export const trackable_participant_positions =
-  base.trackable.participant.positions.handler(async ({ input, context }) => {
+  authed.trackable.participant.positions.handler(async ({ input, context }) => {
     const res = trackableClient.participant.positions(input);
     return res;
   });

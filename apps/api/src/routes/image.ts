@@ -1,6 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import * as config from "../config";
-import { base } from "../orpc";
+import {
+  assertAdmin,
+  authed,
+  base,
+  requireOrgOwner,
+  type AuthInfo,
+} from "../orpc";
 import { randomUUID } from "crypto";
 import { Client as MinioClient } from "minio";
 import prisma from "@sailviz/db";
@@ -14,10 +20,32 @@ const minioClient = new MinioClient({
     (config.MINIO_SECRET_KEY as string) || process.env.MINIO_SECRET_KEY || "",
 });
 
-export const image_createUploadUrl = base.image.createUploadUrl.handler(
-  async ({ input }) => {
+type NewImage = {
+  ownerType: "user" | "organisation" | "public";
+  category: string;
+};
+
+// Whose image this is, if the caller may upload it: their own, their club's, or
+// a public one (the standard flags), which only platform admins can add.
+async function imageOwner(
+  auth: AuthInfo,
+  ownerType: NewImage["ownerType"],
+): Promise<string | null> {
+  if (ownerType === "user") return auth.userId;
+  if (ownerType === "organisation") return requireOrgOwner(auth);
+  await assertAdmin(auth);
+  return null;
+}
+
+function imageKey(image: NewImage, ownerId: string | null, id: string) {
+  return `${image.ownerType}/${ownerId ?? "global"}/${image.category}/${id}`;
+}
+
+export const image_createUploadUrl = authed.image.createUploadUrl.handler(
+  async ({ input, context }) => {
     const id = randomUUID();
-    const key = `${input.ownerType}/${input.ownerId ?? "global"}/${input.category}/${id}`;
+    const ownerId = await imageOwner(context.auth, input.ownerType);
+    const key = imageKey(input, ownerId, id);
 
     const presigned = await minioClient.presignedPutObject(
       config.MINIO_BUCKET_SAILVIZ,
@@ -33,15 +61,16 @@ export const image_createUploadUrl = base.image.createUploadUrl.handler(
   },
 );
 
-export const image_saveMetadata = base.image.saveMetadata.handler(
-  async ({ input }) => {
+export const image_saveMetadata = authed.image.saveMetadata.handler(
+  async ({ input, context }) => {
+    const ownerId = await imageOwner(context.auth, input.ownerType);
     const newImage = await prisma.image.create({
       data: {
         id: input.id,
         ownerType: input.ownerType,
-        s3Key: input.s3key,
+        s3Key: imageKey(input, ownerId, input.id),
         category: input.category,
-        ownerId: input.ownerId,
+        ownerId,
       },
     });
 
@@ -75,7 +104,15 @@ export const image_orgBanner = base.image.orgBanner.handler(
   },
 );
 
+// Public, because results pages show flags. The bucket also holds people's GPX
+// files, so this only gives links to images.
+const IMAGE_KEY =
+  /^(user|organisation|public)\/[\w-]+\/(flag|banner|logo)\/[\w-]+$/;
+
 export const image_getURL = base.image.getURL.handler(async ({ input }) => {
+  if (!IMAGE_KEY.test(input.s3key)) {
+    throw new ORPCError("NOT_FOUND", { message: "Image not found" });
+  }
   const presignedUrl = await minioClient.presignedGetObject(
     config.MINIO_BUCKET_SAILVIZ,
     input.s3key,

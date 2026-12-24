@@ -3,8 +3,6 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { useMutation } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
-import type { Session } from '@lib/session'
-import { useLoaderData } from '@tanstack/react-router'
 
 export enum ImageCategory {
     Banner = 'banner',
@@ -19,8 +17,6 @@ export enum OwnerType {
 }
 
 export function ImageUpload({ buttonText, category, owner, s3key }: { buttonText: string; category: ImageCategory; owner: OwnerType; s3key: (s3key: string) => void }) {
-    const session: Session = useLoaderData({ from: `__root__` })
-
     const uploadUrlMutation = useMutation(orpcClient.image.createUploadUrl.mutationOptions())
     const saveMetadataMutation = useMutation(orpcClient.image.saveMetadata.mutationOptions())
 
@@ -35,8 +31,7 @@ export function ImageUpload({ buttonText, category, owner, s3key }: { buttonText
 
         const uploadUrl = await uploadUrlMutation.mutateAsync({
             ownerType: owner,
-            category: category,
-            ownerId: session.session.activeOrganizationId ?? null
+            category: category
         })
         console.log(uploadUrl)
 
@@ -51,10 +46,8 @@ export function ImageUpload({ buttonText, category, owner, s3key }: { buttonText
         }
         await saveMetadataMutation.mutateAsync({
             id: uploadUrl.id,
-            s3key: uploadUrl.key,
             ownerType: owner,
-            category: category,
-            ownerId: session.session.activeOrganizationId
+            category: category
         })
 
         s3key(uploadUrl.key)

@@ -112,7 +112,6 @@ import {
   activity_create,
   activity_createUploadUrl,
   activity_find,
-  activity_getURL,
   activity_linkToResult,
   activity_positions,
   activity_saveMetadata,
@@ -280,7 +279,6 @@ export const mainRouter = base.router({
     setMarks: activity_setMarks,
     positions: activity_positions,
     linkToResult: activity_linkToResult,
-    getURL: activity_getURL,
     like: {
       create: activity_like_create,
       delete: activity_like_delete,

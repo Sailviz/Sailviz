@@ -5,9 +5,8 @@ export function useUploadGPXFile() {
     const uploadUrlMutation = useMutation(orpcClient.activity.createUploadUrl.mutationOptions())
     const saveMetadataMutation = useMutation(orpcClient.activity.saveMetadata.mutationOptions())
 
-    const uploadGPXFile = async (file: File, userId: string, activityId: string) => {
+    const uploadGPXFile = async (file: File, activityId: string) => {
         const uploadUrl = await uploadUrlMutation.mutateAsync({
-            userId,
             activityId
         })
         console.log(uploadUrl)
@@ -21,8 +20,7 @@ export function useUploadGPXFile() {
             return
         }
         const activity = await saveMetadataMutation.mutateAsync({
-            activityId: activityId,
-            s3key: uploadUrl.key
+            activityId: activityId
         })
 
         return activity

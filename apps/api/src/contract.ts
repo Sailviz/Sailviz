@@ -112,7 +112,6 @@ export const ORPCcontract = {
       .input(
         z.object({
           ownerType: z.enum(["user", "organisation", "public"]),
-          ownerId: z.string().nullable(),
           category: z.enum(["flag", "banner", "logo"]),
         }),
       )
@@ -126,10 +125,9 @@ export const ORPCcontract = {
     saveMetadata: oc
       .input(
         z.object({
-          id: z.string(),
-          s3key: z.string(),
+          // The id from createUploadUrl. The server works out the file name.
+          id: z.uuid(),
           ownerType: z.enum(["user", "organisation", "public"]),
-          ownerId: z.string().optional(),
           category: z.enum(["flag", "banner", "logo"]),
         }),
       )
@@ -404,7 +402,6 @@ export const ORPCcontract = {
     createUploadUrl: oc
       .input(
         z.object({
-          userId: z.string().nullable(),
           activityId: z.string(),
         }),
       )
@@ -418,7 +415,6 @@ export const ORPCcontract = {
       .input(
         z.object({
           activityId: z.string(),
-          s3key: z.string(),
         }),
       )
       .output(Types.ActivitySchema),
@@ -430,13 +426,6 @@ export const ORPCcontract = {
         }),
       )
       .output(z.any()),
-    getURL: oc
-      .input(
-        z.object({
-          s3key: z.string(),
-        }),
-      )
-      .output(z.string()),
     find: oc
       .input(z.object({ activityId: z.string() }))
       .output(Types.ActivitySchema),
