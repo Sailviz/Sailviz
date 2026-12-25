@@ -3,10 +3,10 @@ import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
 import * as config from "./config";
 import {
-  gpxKey,
   minioClient,
   queueAnalysis,
   toGpx,
+  trackerKeyPrefix,
   writePositions,
   type TrackPoint,
 } from "./activityTrack";
@@ -27,11 +27,6 @@ export interface ImportOutcome {
   // Activities that were new, or changed because more of the log arrived.
   updated: number;
 }
-
-// A longer log is a different file, so files are never overwritten, and the same
-// log arriving again is recognised by its name.
-const trackerKeyPrefix = (activity: { id: string; userId: string }) =>
-  `${gpxKey(activity)}-tracker-`;
 
 interface Entry {
   id: string;

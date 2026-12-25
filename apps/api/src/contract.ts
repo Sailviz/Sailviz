@@ -630,17 +630,22 @@ export const ORPCcontract = {
         .input(z.object({ raceId: z.string() }))
         // Why tracking couldn't be stopped; null if it isn't running now.
         .output(z.object({ stopError: z.string().nullable() })),
-      // Every tracked boat's positions, oldest first, for the replay.
+      // Every boat's positions, oldest first, for the replay: from its tracker or
+      // the GPX its sailor uploaded.
       tracks: oc.input(z.object({ raceId: z.string() })).output(
         z.object({
-          // Null for a race without an event.
+          // Null for a race without an event, or if Trackable can't be asked.
           status: Trackable.TEventSchema.shape.status.nullable(),
+          // Why the trackers' tracks are missing; null if they aren't.
+          trackingError: z.string().nullable(),
           boats: z.array(
             z.object({
               resultId: z.string(),
-              // From the log the tracker uploads after the race, rather than
-              // the points it sent live.
-              highres: z.boolean(),
+              // The log its tracker uploaded after the race, the sailor's GPX,
+              // or the points its tracker sent live. Null if there is nothing.
+              source: z.enum(["highres", "upload", "live"]).nullable(),
+              // Where its laps and tacks are, if it has been analysed.
+              activityId: z.string().nullable(),
               positions: z.array(Trackable.PositionSchema),
             }),
           ),

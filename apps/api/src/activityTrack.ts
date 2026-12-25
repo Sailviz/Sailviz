@@ -2,7 +2,7 @@ import { Client as MinioClient } from "minio";
 import { Point } from "@influxdata/influxdb-client";
 import { analysisQueue } from "@sailviz/queue";
 import * as config from "./config";
-import { influxWrite } from "./influx";
+import { influxQuery, influxWrite } from "./influx";
 
 // Where an activity's track is kept: a GPX file, which the worker analyses, and
 // its positions in InfluxDB, which the maps show.
@@ -28,6 +28,12 @@ export function gpxKey(activity: { id: string; userId: string }) {
   return `activity/${activity.userId}/${activity.id}`;
 }
 
+// Where a tracker's log is stored, followed by a hash of its content. A longer log
+// is a different file, so files are never overwritten, and the same log arriving
+// again is recognised by its name.
+export const trackerKeyPrefix = (activity: { id: string; userId: string }) =>
+  `${gpxKey(activity)}-tracker-`;
+
 export async function writePositions(
   activityId: string,
   positions: TrackPoint[],
@@ -41,6 +47,26 @@ export async function writePositions(
     );
   }
   await influxWrite.flush();
+}
+
+// The positions from one time to another, both in ms and included.
+export async function readPositions(
+  activityId: string,
+  from: number,
+  to: number,
+): Promise<TrackPoint[]> {
+  const rows = await influxQuery.collectRows<{ _time: string; _value: string }>(
+    `from(bucket: "${config.INFLUXDB_BUCKET}")
+      |> range(start: ${new Date(from).toISOString()}, stop: ${new Date(to + 1).toISOString()})
+      |> filter(fn: (r) => r["activityId"] == "${activityId}")
+      |> filter(fn: (r) => r["_field"] == "pos")`,
+  );
+  return rows
+    .map(({ _time, _value }): TrackPoint => {
+      const { lat, lon } = JSON.parse(_value);
+      return { lat, lon, timestamp: new Date(_time).getTime() };
+    })
+    .filter(({ lat, lon }) => lat !== 0 || lon !== 0);
 }
 
 export async function queueAnalysis(activityId: string): Promise<void> {

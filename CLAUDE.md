@@ -143,9 +143,12 @@ and desktop releases.
   `trackableParticipantId`. The web sends `trackerId` with `result.create`/`update` (left out: no change, null: take it
   off). It can change until the race starts. The entry is always saved; `trackingError` says what Trackable refused.
 - `result.update` runs for every finish, so it only calls Trackable when the helm, sail number, tracker or race changed.
-- **Race replay:** all tracked boats on one clock, opening at the first gun and going back 5 minutes. Each boat uses its
-  high-res log, or its live points without one, and an icon shows which. Every logged point is sent. Boats
-  with only an uploaded activity open their own map; putting them in the replay belongs to the high-res step.
+- **Race replay:** every boat with a tracker or an uploaded track on one clock, opening at the first gun and going back 5 minutes.
+  Each boat uses its tracker's high-res log, else its sailor's GPX, else its live points, and an icon shows which. A button by each
+  boat opens its activity (laps, tacks). Every logged point is sent. Races without Trackable have a replay if anyone uploaded a track.
+- **Uploads in the replay** end when the tracked boats do. Without tracked boats, 5 minutes after the last finish, or 3 hours after the
+  gun. If Trackable is down they are still shown, and `trackingError` says why the others are missing.
+- Signing on makes an empty activity: only one with an `s3Key` has a track. Sailors upload from the results table (`TrackCell.tsx`).
 - **High-res logs become activities** (`raceActivities.ts`), for entries with a SailViz user. A sailor's own upload is kept. Each
   version of a log is a new GPX file named by its content (`…-tracker-<hash>.gpx`), so nothing is overwritten and a repeat
   changes nothing. Live points are never analysed: 5 seconds apart is too far for tacks and roundings.
@@ -204,7 +207,6 @@ Found by reading the code on 2026-12-24. Not fixed.
 
 - `organization.create` (admin "Create New Club") makes a club without `orgData`, which club pages expect, and ignores the
   admin account shown in the form. The admin club page lists members through better-auth, which only allows members.
-- `activity.positions` leaves out a track's last point, because InfluxDB's `stop` is exclusive.
 - `series.delete` fails with a foreign key error for a series that has races. No page uses it.
 - `userHasPermission()` in the web returns true for any logged-in user.
 - In better-auth endpoints, `ctx.json(body, { status })` ignores the status and sends 200. Throw `APIError` instead.

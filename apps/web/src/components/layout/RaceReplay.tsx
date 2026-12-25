@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Polyline, TileLayer } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
-import { Maximize, Pause, Play, Radio, RefreshCw, Satellite } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ChartLine, FileUp, Maximize, Pause, Play, Radio, RefreshCw, Satellite } from 'lucide-react'
 import { orpcClient } from '@lib/orpc'
 import { boatColor, raceClock, trackBetween, type LatLon } from '@lib/raceReplay'
 import type { Position } from '@sailviz/types'
@@ -14,15 +15,20 @@ const PRE_START = 5 * 60_000 // how far the slider goes back before the gun
 const TICK = 100
 const SPEEDS = [1, 2, 4, 8, 16, 32]
 
-const HIGHRES_TEXT = 'High-res: the full log from the tracker'
-const LIVE_TEXT = 'Live: the points sent during the race'
+// Where a boat's track came from.
+const SOURCES = {
+    highres: { Icon: Satellite, label: 'High-res', legend: 'High-res log', text: 'High-res: the full log from the tracker' },
+    upload: { Icon: FileUp, label: 'Uploaded', legend: 'Uploaded GPX', text: 'Uploaded: a GPX file from the sailor' },
+    live: { Icon: Radio, label: 'Live', legend: 'Live points', text: 'Live: the points sent during the race' }
+}
 
 interface ReplayBoat {
     id: string
     name: string
     sailNumber: string
     color: string
-    highres: boolean
+    source: keyof typeof SOURCES | null
+    activityId: string | null
     positions: Position[]
 }
 
@@ -38,16 +44,27 @@ export function raceTracksQuery(raceId: string, enabled = true) {
     })
 }
 
-function problem(tracks: { status: string | null; boats: unknown[] }, hasPositions: boolean): string | null {
+function problem(tracks: { status: string | null; trackingError: string | null; boats: unknown[] }, hasPositions: boolean): string | null {
     if (hasPositions) return null
-    if (tracks.status === null) return "This race isn't set up in Trackable."
-    if (tracks.boats.length === 0) return 'No boats in this race have a tracker.'
+    if (tracks.trackingError) return `The tracks can't be loaded: ${tracks.trackingError}`
+    if (tracks.status === null) return "This race isn't set up in Trackable, and nobody has uploaded a track of it."
+    if (tracks.boats.length === 0) return 'No boats in this race have a tracker, and nobody has uploaded a track.'
     if (tracks.status === 'DRAFT') return "Tracking hasn't started yet."
     if (tracks.status === 'RUNNING') return 'Nothing received from the trackers yet.'
     return "The trackers didn't record any positions for this race."
 }
 
-// Replays every tracked boat of a race on one clock.
+function SourceIcon({ source }: { source: ReplayBoat['source'] }) {
+    if (source === null) return <span className='text-muted-foreground'>No data</span>
+    const { Icon, label, text } = SOURCES[source]
+    return (
+        <span title={text}>
+            <Icon className='size-4' aria-label={label} />
+        </span>
+    )
+}
+
+// Replays a race on one clock: every boat with a tracker or an uploaded track.
 export default function RaceReplay({ raceId, resultId }: { raceId: string; resultId?: string }) {
     const { data: race } = useQuery(orpcClient.race.find.queryOptions({ input: { raceId }, enabled: raceId !== '' }))
     const { data: tracks, error, refetch, isFetching } = useQuery(raceTracksQuery(raceId))
@@ -68,7 +85,8 @@ export default function RaceReplay({ raceId, resultId }: { raceId: string; resul
                 name: entries.get(boat.resultId)?.Helm ?? '',
                 sailNumber: sailNumber(boat),
                 color: boatColor(i),
-                highres: boat.highres,
+                source: boat.source,
+                activityId: boat.activityId,
                 positions: boat.positions
             }
         })
@@ -145,40 +163,56 @@ export default function RaceReplay({ raceId, resultId }: { raceId: string; resul
                 </div>
                 <div className='flex max-h-32 flex-col gap-1 overflow-y-auto md:max-h-none md:w-56'>
                     {boats.map(boat => (
-                        <button
-                            key={boat.id}
-                            type='button'
-                            aria-pressed={boat.id === highlighted}
-                            onClick={() => setHighlighted(boat.id === highlighted ? undefined : boat.id)}
-                            className={`flex items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-accent ${boat.id === highlighted ? 'bg-accent font-bold' : ''}`}
-                        >
-                            <span className='size-3 shrink-0 rounded-sm' style={{ background: boat.color }} />
-                            <span className='flex-1 truncate'>
-                                {boat.sailNumber} {boat.name}
+                        <div key={boat.id} className='flex items-center gap-1'>
+                            <button
+                                type='button'
+                                aria-pressed={boat.id === highlighted}
+                                onClick={() => setHighlighted(boat.id === highlighted ? undefined : boat.id)}
+                                className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-accent ${boat.id === highlighted ? 'bg-accent font-bold' : ''}`}
+                            >
+                                <span className='size-3 shrink-0 rounded-sm' style={{ background: boat.color }} />
+                                <span className='flex-1 truncate'>
+                                    {boat.sailNumber} {boat.name}
+                                </span>
+                                <SourceIcon source={boat.source} />
+                            </button>
+                            {/* Keeps the icons in line where there is no analysis */}
+                            <span className='flex size-7 shrink-0'>
+                                {boat.activityId && (
+                                    <Button asChild size='icon' variant='ghost' className='m-0 size-7'>
+                                        <Link
+                                            to='/Dashboard/me/activity/$activityId'
+                                            params={{ activityId: boat.activityId }}
+                                            title='Analysis: laps, tacks and gybes'
+                                            aria-label={`Analysis of ${boat.sailNumber}`}
+                                        >
+                                            <ChartLine />
+                                        </Link>
+                                    </Button>
+                                )}
                             </span>
-                            {boat.positions.length === 0 ? (
-                                <span className='text-muted-foreground'>No data</span>
-                            ) : boat.highres ? (
-                                <span title={HIGHRES_TEXT}>
-                                    <Satellite className='size-4' aria-label='High-res' />
-                                </span>
-                            ) : (
-                                <span title={LIVE_TEXT}>
-                                    <Radio className='size-4' aria-label='Live' />
-                                </span>
-                            )}
-                        </button>
+                        </div>
                     ))}
                     <div className='mt-auto space-y-1 pt-2 text-xs text-muted-foreground'>
+                        {Object.values(SOURCES).map(({ Icon, legend }) => (
+                            <p key={legend} className='flex items-center gap-1'>
+                                <Icon className='size-3 shrink-0' /> {legend}
+                            </p>
+                        ))}
                         <p className='flex items-center gap-1'>
-                            <Satellite className='size-3 shrink-0' /> High-res log
-                        </p>
-                        <p className='flex items-center gap-1'>
-                            <Radio className='size-3 shrink-0' /> Live points
+                            <ChartLine className='size-3 shrink-0' /> Analysis
                         </p>
                     </div>
                 </div>
             </div>
+            {tracks.trackingError && (
+                <div role='status' className='flex items-center gap-2 text-sm'>
+                    Boats may be missing. The trackers&apos; tracks can&apos;t be loaded: {tracks.trackingError}
+                    <Button size='sm' variant='outline' onClick={() => refetch()} disabled={isFetching}>
+                        <RefreshCw className='size-4' /> Try Again
+                    </Button>
+                </div>
+            )}
             {tracks.status === 'RUNNING' && (
                 <div className='flex items-center gap-2 text-sm'>
                     Still being tracked. This is the race so far.

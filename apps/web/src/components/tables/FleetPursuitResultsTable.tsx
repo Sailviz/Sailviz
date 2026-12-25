@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react'
+import { useState } from 'react'
 import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@components/ui/table'
 import { Button } from '@components/ui/button'
@@ -7,12 +7,9 @@ import { orpcClient } from '@lib/orpc'
 import type { BoatType, ResultType } from '@sailviz/types'
 import EditResultModal from '@components/layout/dashboard/EditResultModal'
 import ViewResultDialog from '@components/layout/dashboard/viewResultModal'
-import { MapPin, Upload } from 'lucide-react'
 import type { Session } from '@lib/session'
 import { useLoaderData } from '@tanstack/react-router'
-import { Input } from '@components/ui/input'
-import { useUploadGPXFile } from '@features/activities/upload'
-import { queryClient } from '@lib/queryClient'
+import { TrackCell } from './TrackCell'
 import MapDialog from '@components/layout/dashboard/MapModal'
 
 const Text = ({ value }: { value: string }) => {
@@ -26,13 +23,11 @@ const columnHelper = createColumnHelper<ResultType>()
 
 const FleetPursuitResultsTable = ({ fleetId, editable, advancedEdit }: { fleetId: string; editable: boolean; advancedEdit: boolean }) => {
     const { data: fleet } = useQuery(orpcClient.fleet.find.queryOptions({ input: { fleetId } }))
-    const { data: race } = useQuery(orpcClient.race.find.queryOptions({ input: { raceId: fleet?.raceId || '' }, enabled: fleet !== undefined }))
     const session: Session = useLoaderData({ from: `__root__` })
     const [editModalOpen, setEditModalOpen] = useState(false)
     const [viewModalOpen, setViewModalOpen] = useState(false)
     const [modalData, setModalData] = useState<ResultType | undefined>(undefined)
 
-    const { uploadGPXFile } = useUploadGPXFile()
     const [mapModalOpen, setMapModalOpen] = useState(false)
 
     let data = fleet?.results
@@ -117,22 +112,6 @@ const FleetPursuitResultsTable = ({ fleetId, editable, advancedEdit }: { fleetId
         columns.push(viewColumn)
     }
 
-    const entryFileUploadHandler = async (e: ChangeEvent<HTMLInputElement>, activityId: string) => {
-        const inputEl = e.target
-        const file = inputEl.files?.[0]
-        if (!file) {
-            return
-        }
-
-        const activity = await uploadGPXFile(file, activityId)
-        if (!activity) {
-            console.error('Failed to upload activity')
-            return
-        }
-
-        await queryClient.invalidateQueries({ queryKey: orpcClient.fleet.find.queryKey({ input: { fleetId } }) })
-    }
-
     const trackableColumn = columnHelper.accessor('id', {
         id: 'Trackable',
         header: 'Map',
@@ -141,35 +120,16 @@ const FleetPursuitResultsTable = ({ fleetId, editable, advancedEdit }: { fleetId
             if (!session || 'error' in session) {
                 return <div className='text-center'>-</div>
             }
-            if (props.row.original.trackableParticipantId || props.row.original.activityId) {
-                return (
-                    <Button
-                        onClick={() => {
-                            setMapModalOpen(true)
-                            setModalData(props.row.original)
-                        }}
-                    >
-                        <MapPin />
-                    </Button>
-                )
-            } else {
-                if (props.row.original.userId == session.user.id && race?.trackableEventId != null) {
-                    return (
-                        <div className='flex flex-row'>
-                            <Button className='mx-1 w-1/4' onClick={() => document.getElementById('entryFileUpload')!.click()}>
-                                <Upload />
-                            </Button>
-                            <Input
-                                id='entryFileUpload'
-                                type='file'
-                                accept='.gpx'
-                                onChange={e => entryFileUploadHandler(e, props.row.original.activityId!)}
-                                className='hidden'
-                            />
-                        </div>
-                    )
-                }
-            }
+            return (
+                <TrackCell
+                    result={props.row.original}
+                    userId={session.user.id}
+                    onOpenMap={() => {
+                        setMapModalOpen(true)
+                        setModalData(props.row.original)
+                    }}
+                />
+            )
         }
     })
 

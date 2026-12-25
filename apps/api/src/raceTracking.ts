@@ -1,5 +1,6 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
+import { readPositions, trackerKeyPrefix } from "./activityTrack";
 import { reasonFor, trackableConnection, trackableFor } from "./trackable";
 import { wakeTrackers } from "./wakeTrackers";
 
@@ -131,10 +132,11 @@ export function withPosition(positions: Position[]): Position[] {
     .map(({ lat, lon, timestamp }) => ({ lat, lon, timestamp }));
 }
 
-// The best track there is for one boat: its high-res log, with the live points
-// from before and after it in case only part of the log was uploaded.
-function bestTrack(live: Position[], log: Position[]): Position[] {
-  const highres = withPosition(log);
+type TrackSource = "highres" | "upload" | "live";
+
+// A tracker's own track: its high-res log, with the live points from before and
+// after it in case only part of the log was uploaded.
+function trackerTrack(live: Position[], highres: Position[]): Position[] {
   if (highres.length === 0) return live;
   const from = highres[0].timestamp;
   const to = highres[highres.length - 1].timestamp;
@@ -145,28 +147,8 @@ function bestTrack(live: Position[], log: Position[]): Position[] {
   ];
 }
 
-// Every tracked boat's positions, for the replay.
-export async function findRaceTracks(raceId: string) {
-  const race = await prisma.race.findUnique({
-    where: { id: raceId },
-    select: {
-      trackableEventId: true,
-      series: { select: { orgId: true } },
-      fleets: {
-        select: {
-          results: {
-            where: { isDeleted: false },
-            select: { id: true, trackableParticipantId: true },
-          },
-        },
-      },
-    },
-  });
-  if (!race) throw new ORPCError("NOT_FOUND", { message: "Race not found" });
-  const eventId = race.trackableEventId;
-  if (!eventId) return { status: null, boats: [] };
-
-  const trackable = await trackableFor(race.series.orgId);
+async function findTrackerTracks(orgId: string, eventId: string) {
+  const trackable = await trackableFor(orgId);
   const { status } = await trackable.event.find({ eventId });
   const [live, highres] =
     status === "DRAFT"
@@ -176,25 +158,135 @@ export async function findRaceTracks(raceId: string) {
           trackable.event.tracks({ eventId, highres: true }),
         ]);
   const byParticipant = (tracks: typeof live) =>
-    new Map(tracks.map((track) => [track.participantId, track.positions]));
-  const liveTracks = byParticipant(live);
-  const highresTracks = byParticipant(highres);
+    new Map(
+      tracks.map((track) => [
+        track.participantId,
+        withPosition(track.positions),
+      ]),
+    );
+  return {
+    status,
+    live: byParticipant(live),
+    highres: byParticipant(highres),
+  };
+}
 
-  const boats = race.fleets
+const PRE_START_MS = 5 * 60_000;
+const AFTER_FINISH_MS = 5 * 60_000;
+const LONGEST_RACE_MS = 3 * 60 * 60_000;
+
+// The part of the uploaded tracks to show, which may include the way to the club
+// and home: as long as the trackers were on, or until everyone had finished.
+function raceWindow(
+  fleets: { startTime: number; results: { finishTime: number }[] }[],
+  trackerTracks: Position[][],
+): { from: number; to: number } {
+  const starts = fleets.map((f) => f.startTime * 1000).filter((t) => t > 0);
+  // Never started in SailViz, so there is nothing to go by.
+  if (starts.length === 0) return { from: 0, to: Date.now() };
+  const gun = Math.min(...starts);
+  // Finishes are 0 or -1 for boats that didn't. Anything before the gun is from
+  // before the race was reset and run again.
+  const lastAfterGun = (times: number[]) =>
+    times.filter((t) => t > gun).reduce((a, b) => Math.max(a, b), 0);
+  const tracked = lastAfterGun(
+    trackerTracks.map((track) => track.at(-1)?.timestamp ?? 0),
+  );
+  const finished = lastAfterGun(
+    fleets.flatMap((f) => f.results.map((r) => r.finishTime * 1000)),
+  );
+  return {
+    from: gun - PRE_START_MS,
+    to:
+      tracked ||
+      (finished ? finished + AFTER_FINISH_MS : gun + LONGEST_RACE_MS),
+  };
+}
+
+// The positions of every boat with a tracker or an uploaded track, for the replay.
+// Without Trackable the uploaded ones can still be shown.
+export async function findRaceTracks(raceId: string) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      trackableEventId: true,
+      series: { select: { orgId: true } },
+      fleets: {
+        select: {
+          startTime: true,
+          results: {
+            where: { isDeleted: false },
+            select: {
+              id: true,
+              finishTime: true,
+              trackableParticipantId: true,
+              activity: { select: { id: true, userId: true, s3Key: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!race) throw new ORPCError("NOT_FOUND", { message: "Race not found" });
+
+  let trackers: Awaited<ReturnType<typeof findTrackerTracks>> | null = null;
+  let trackingError: string | null = null;
+  if (race.trackableEventId) {
+    try {
+      trackers = await findTrackerTracks(
+        race.series.orgId,
+        race.trackableEventId,
+      );
+    } catch (error) {
+      trackingError = reasonFor(error);
+    }
+  }
+
+  const entries = race.fleets
     .flatMap((fleet) => fleet.results)
-    .flatMap(({ id, trackableParticipantId }) => {
-      if (!trackableParticipantId) return [];
-      const boatHighres = highresTracks.get(trackableParticipantId) ?? [];
+    .map(({ id, trackableParticipantId, activity }) => {
+      const participantId = trackableParticipantId ?? "";
+      const highres = trackers?.highres.get(participantId) ?? [];
       return {
         resultId: id,
-        highres: boatHighres.length > 0,
-        positions: bestTrack(
-          liveTracks.get(trackableParticipantId) ?? [],
-          boatHighres,
-        ),
+        hasTracker: trackableParticipantId !== null,
+        // Signing on makes an empty activity.
+        activity: activity?.s3Key
+          ? { ...activity, s3Key: activity.s3Key }
+          : null,
+        fullLog: highres.length > 0,
+        track: trackerTrack(trackers?.live.get(participantId) ?? [], highres),
       };
-    });
-  return { status, boats };
+    })
+    .filter(({ hasTracker, activity }) => hasTracker || activity);
+
+  const { from, to } = raceWindow(
+    race.fleets,
+    entries.map(({ track }) => track),
+  );
+  const boats = await Promise.all(
+    entries.map(async ({ resultId, activity, fullLog, track }) => {
+      const boat = (source: TrackSource | null, positions: Position[]) => ({
+        resultId,
+        activityId: activity?.id ?? null,
+        source,
+        positions,
+      });
+      if (fullLog) return boat("highres", track);
+      const uploaded = activity
+        ? await readPositions(activity.id, from, to)
+        : [];
+      if (uploaded.length > 0) {
+        // It may be the tracker's log after all, if Trackable can't be asked.
+        const fromTracker = activity!.s3Key.startsWith(
+          trackerKeyPrefix(activity!),
+        );
+        return boat(fromTracker ? "highres" : "upload", uploaded);
+      }
+      return boat(track.length > 0 ? "live" : null, track);
+    }),
+  );
+  return { status: trackers?.status ?? null, trackingError, boats };
 }
 
 // When each boat's tracker was last heard, for the race officer.

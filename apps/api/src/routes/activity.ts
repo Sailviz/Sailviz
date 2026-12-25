@@ -3,11 +3,11 @@ import * as config from "../config";
 import { authed, type AuthInfo } from "../orpc";
 import prisma, { Prisma } from "@sailviz/db";
 import { XMLParser } from "fast-xml-parser";
-import { influxQuery } from "./../influx";
 import {
   gpxKey,
   minioClient,
   queueAnalysis,
+  readPositions,
   writePositions,
 } from "../activityTrack";
 import * as Types from "@sailviz/types";
@@ -75,8 +75,9 @@ export const activity_saveMetadata = authed.activity.saveMetadata.handler(
 
     await writePositions(input.activityId, rows);
 
-    const startTime = rows[0].timestamp / 1000;
-    const endTime = rows[rows.length - 1].timestamp / 1000;
+    // Whole seconds around the track, which may have several points a second.
+    const startTime = Math.floor(rows[0].timestamp / 1000);
+    const endTime = Math.ceil(rows[rows.length - 1].timestamp / 1000);
 
     console.log("startTime", startTime, "endTime", endTime);
 
@@ -219,35 +220,12 @@ export const activity_positions = authed.activity.positions.handler(
       throw new ORPCError("NOT_FOUND");
     }
 
-    let fluxQuery = `from(bucket: "${config.INFLUXDB_BUCKET}")
-                  |> range(start: ${activity.startTime}, stop: ${activity.endTime})
-                  |> filter(fn: (r) => r["activityId"] == "${activity.id}")
-                  |> filter(fn: (r) => r["_field"] == "pos")`;
-
-    const positions: Types.Position[] = [];
-    await new Promise<void>((resolve, reject) => {
-      influxQuery.queryRows(fluxQuery, {
-        next(row, tableMeta) {
-          const o = tableMeta.toObject(row);
-          const value = JSON.parse(o._value);
-          if (value.lat === 0 && value.lon === 0) return;
-          const time = new Date(o._time).getTime();
-          positions.push({
-            lat: value.lat,
-            lon: value.lon,
-            timestamp: time,
-          });
-        },
-        error(error) {
-          console.log("Error querying InfluxDB:", error);
-          reject(error);
-        },
-        complete() {
-          resolve();
-        },
-      });
-    });
-    return positions;
+    if (activity.startTime === null || activity.endTime === null) return [];
+    return readPositions(
+      activity.id,
+      activity.startTime * 1000,
+      activity.endTime * 1000,
+    );
   },
 );
 
