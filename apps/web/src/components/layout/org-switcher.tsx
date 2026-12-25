@@ -29,6 +29,13 @@ export function OrgSwitcher() {
     const clubs = React.useMemo(() => orgs.data?.filter(org => org.id !== 'admin-id'), [orgs.data])
     const session: Session = useLoaderData({ from: `__root__` })
     const isAdminArea = useIsAdminArea()
+    // The club list is only loaded once per page load, so it can be from before this
+    // login: refused while signed out, or someone else's clubs.
+    const userId = session?.user?.id
+    useEffect(() => {
+        if (userId) orgs.refetch()
+    }, [userId])
+
     const isAdmin = session?.user?.role?.split(',').includes('admin') ?? false
 
     useEffect(() => {
@@ -68,7 +75,8 @@ export function OrgSwitcher() {
                 })
             }
         }
-    }, [clubs, enabled])
+        // The session can arrive after the clubs: a password login doesn't reload the page.
+    }, [clubs, enabled, session])
 
     useEffect(() => {
         async function fetchActiveOrg() {

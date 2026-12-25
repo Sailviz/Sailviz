@@ -171,34 +171,10 @@ export function LoginForm() {
 
     const handleGitHubLogin = async () => {
         const callbackURL = import.meta.env.VITE_BASE_URL + '/dashboard/me'
-        await signIn
-            .social({
-                provider: 'github',
-                callbackURL: callbackURL,
-                fetchOptions: {
-                    redirect: 'manual'
-                }
-            })
-            .then(async ({ data, error }) => {
-                console.log('SignIn response:', data, error)
-                const { data: session } = await getSession()
-                console.log('Session with custom fields:', session)
-                if (session === null) {
-                    alert('Login failed. Please check your username and password.')
-                    return
-                }
-                console.log('Session:', session)
-                // Make the fresh session immediately available to consumers
-                // so guards/beforeLoad can read it synchronously from cache.
-                try {
-                    queryClient.setQueryData(sessionQueryKey, session)
-                } catch {}
-                // Now re-run route loaders so pages depending on loaders refresh.
-                try {
-                    await router.invalidate()
-                } catch {}
-                navigate({ to: '/' + session.user.startPage })
-            })
+        // On success the browser leaves for GitHub, which sends it back to callbackURL
+        // logged in, so there is no session to check here.
+        const { error } = await signIn.social({ provider: 'github', callbackURL }).catch(error => ({ error }))
+        if (error) alert('Could not reach GitHub to log in. Please try again.')
     }
 
     if (checkingSession) {
