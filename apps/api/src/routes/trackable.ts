@@ -13,7 +13,7 @@ import {
 import { assertCanRunRace, findRaceAccess } from "../raceAccess";
 import { endPublicViews, watchRace } from "../liveTracking";
 import {
-  checkTrackers,
+  wakeRaceTrackers,
   createRaceEvent,
   findRaceTracks,
   findTrackerStatus,
@@ -214,10 +214,10 @@ export const trackable_event_trackers = authed.trackable.event.trackers.handler(
   },
 );
 
-export const trackable_event_checkTrackers =
-  authed.trackable.event.checkTrackers.handler(async ({ input, context }) => {
+export const trackable_event_wakeTrackers =
+  authed.trackable.event.wakeTrackers.handler(async ({ input, context }) => {
     await assertCanRunRace(context.auth, await findRaceAccess(input.raceId));
-    return checkTrackers(input.raceId);
+    return wakeRaceTrackers(input.raceId);
   });
 
 // DEVICES

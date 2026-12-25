@@ -15,22 +15,22 @@ export interface BoatTracker {
 /** How the trackers in a race are doing, for the race screens. */
 export function useTrackers(race: RaceType | undefined) {
     const tracked = !!race?.trackableEventId && race.fleets.some(fleet => fleet.results?.some(result => result.trackableParticipantId))
-    // Until when the answers to a check are still coming in
-    const [checkingUntil, setCheckingUntil] = useState(0)
+    // Until when the answers of woken trackers are still coming in
+    const [wakingUntil, setWakingUntil] = useState(0)
 
     const query = useQuery(
         orpcClient.trackable.event.trackers.queryOptions({
             input: { raceId: race?.id ?? '' },
             enabled: tracked,
-            refetchInterval: () => (Date.now() < checkingUntil ? 2_000 : 10_000),
+            refetchInterval: () => (Date.now() < wakingUntil ? 2_000 : 10_000),
             retry: false
         })
     )
-    const check = useMutation(
-        orpcClient.trackable.event.checkTrackers.mutationOptions({
+    const wake = useMutation(
+        orpcClient.trackable.event.wakeTrackers.mutationOptions({
             // They are asked one a second
             onSuccess: ({ asked }) => {
-                setCheckingUntil(Date.now() + asked * 1000 + 5_000)
+                setWakingUntil(Date.now() + asked * 1000 + 5_000)
                 query.refetch()
             }
         })
@@ -44,5 +44,5 @@ export function useTrackers(race: RaceType | undefined) {
             { health: trackerHealth(heardAgo, data.positionRate, running), heardAgo, battery, at }
         ])
     )
-    return { tracked, status: data?.status, trackers, failed: query.isError, check, checking: check.isPending || Date.now() < checkingUntil }
+    return { tracked, status: data?.status, trackers, failed: query.isError, wake, waking: wake.isPending || Date.now() < wakingUntil }
 }

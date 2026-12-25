@@ -41,7 +41,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@trackable/contract": "github:Sailviz/Trackable#contract-v1.1.0&path:packages/contract",
+    "@trackable/contract": "github:Sailviz/Trackable#contract-v1.2.0&path:packages/contract",
     "@types/node": "^24.10.0",
     "cross-env": "^7.0.3",
     "ts-node": "^10.9.2",

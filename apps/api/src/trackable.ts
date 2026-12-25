@@ -135,3 +135,9 @@ export async function trackableFor(
   }
   return trackableClient(connection.apiKey, options);
 }
+
+export function reasonFor(error: unknown): string {
+  if (error instanceof ORPCError) return error.message;
+  console.error("Race tracking failed:", error);
+  return "Something went wrong in SailViz";
+}

@@ -14,7 +14,7 @@ export function positionAge(at: Date | null | undefined): string {
 }
 
 // Moves the course's buoys to where their trackers are, for the race officer to check
-// on the map. Trackers that are asleep don't answer, so it says which didn't.
+// on the map. Trackers that are asleep are woken, and can be asked again once their GPS has a position.
 export function MoveableBuoys({ race }: { race: RaceType }) {
     const queryClient = useQueryClient()
     const { data: org } = useQuery(orpcClient.organization.session.queryOptions())
@@ -48,11 +48,13 @@ export function MoveableBuoys({ race }: { race: RaceType }) {
                         <b>{name}</b>:{' '}
                         {outcome === 'updated'
                             ? 'updated'
-                            : outcome === 'noReply'
-                              ? `no reply. Showing its last known position (${positionAge(positionAt)}).`
-                              : outcome === 'noTracker'
-                                ? 'not updated, it has no tracker.'
-                                : "not updated, Trackable doesn't have its tracker."}
+                            : outcome === 'waking'
+                              ? `no reply. Its GPS has been asked to turn on, so try again in a minute. Showing its last known position (${positionAge(positionAt)}).`
+                              : outcome === 'noReply'
+                                ? `no reply. Showing its last known position (${positionAge(positionAt)}).`
+                                : outcome === 'noTracker'
+                                  ? 'not updated, it has no tracker.'
+                                  : "not updated, Trackable doesn't have its tracker."}
                     </p>
                 ))}
                 {update.data && <p>Check the course on the map before starting.</p>}

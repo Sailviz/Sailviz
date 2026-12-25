@@ -128,7 +128,7 @@ and desktop releases.
   the web's Settings menu, checked by `requireOrgOwner` in the API and `OwnerOnly` in the web. Members run races. The
   shared clubhouse login should be a member.
 - **People** can only change their own account, profiles, likes and follows. `user.update` ignores the email.
-- **Trackable:** contract tag `contract-v1.1.0`; the dev Trackable everywhere for now. Boat cards should show tracker
+- **Trackable:** contract tag `contract-v1.2.0`; the dev Trackable everywhere for now. Boat cards should show tracker
   status.
 - **Race tracking:** the server makes a race's event when the race is added, and only the server sets `trackableEventId`.
   It starts with the start sequence and stops when results are calculated (handicap), submitted (pursuit) or the race is
@@ -147,8 +147,8 @@ and desktop releases.
 - **Abandoned races** keep their entries and laps, are left out of the series results, and can't be run again: add a new
   race.
 - **Buoy positions** only change when someone presses the button on the race's page, never by themselves at the start: the
-  race officer has to look at the course first. A tracker answers at once if its GPS is on, but a request doesn't wake it.
-  Without an answer the last known position is used, and the page says so and how old it is.
+  race officer has to look at the course first. A tracker answers at once if its GPS is on. One that is asleep is
+  woken, and the officer presses again about a minute later. Without an answer the last known position is used, and the page says so and how old it is.
 - **Once a race has started its buoys don't move.** `CourseBuoy.lat`/`lon` keep where they were (null before the start),
   because clubs reuse their buoys. Resetting the race clears them. Read a race's marks through `atRacePosition`.
 - **Laps in a race** are timed at the course's two buoys marked "Start line" (`isStartLine`), whatever their names. A course
@@ -165,9 +165,10 @@ and desktop releases.
   `Request`, which leaves the stream open.
 - **Tracker status** on the boat cards is only for whoever runs the race. Late after 6 missed reports (at least 30 s), lost
   after 24 (at least 2 min), using the event's `positionRate`, which is set in Trackable (5 s by default).
-- **Before the start** trackers are silent, but the firmware answers a `status` request even with its GPS off. "Check
-  Trackers" asks each one, a second apart because they share a radio channel. No radio command turns the GPS on except
-  starting the event, which happens with the start sequence.
+- **Before the start** trackers are asleep and silent. "Wake Up Trackers" on the race screens turns on the GPS of the boats' and
+  moveable buoys' trackers (`wakeTrackers.ts`), a second apart because they share a radio channel. They answer with their
+  status, and go back to sleep by themselves after 30 minutes unless the race starts. It is only sent when someone presses a
+  button, so opening a page never uses up batteries.
 - Whether a race is live is decided by `isRaceLive` (`lib/liveRace.ts`) everywhere. Abandoned races aren't.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
   Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a

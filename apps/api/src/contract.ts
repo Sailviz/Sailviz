@@ -315,6 +315,8 @@ export const ORPCcontract = {
               name: z.string(),
               outcome: z.enum([
                 "updated",
+                // Asked to turn its GPS on; it can be asked again in a minute.
+                "waking",
                 "noReply",
                 "noTracker",
                 "unknownTracker",
@@ -666,9 +668,10 @@ export const ORPCcontract = {
           ),
         }),
       ),
-      // Before the start: asks every tracker to answer, without turning on its
-      // GPS. The answers show in `trackers`, about one a second.
-      checkTrackers: oc
+      // Before the start: turns on the GPS of the boats' and moveable buoys'
+      // trackers. They go back to sleep after 30 minutes if the race doesn't
+      // start. The boats' answers show in `trackers`, about one a second.
+      wakeTrackers: oc
         .input(z.object({ raceId: z.string() }))
         .output(z.object({ asked: z.number(), gateways: z.number() })),
     },

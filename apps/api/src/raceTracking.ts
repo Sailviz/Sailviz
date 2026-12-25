@@ -1,6 +1,7 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { trackableConnection, trackableFor } from "./trackable";
+import { reasonFor, trackableConnection, trackableFor } from "./trackable";
+import { wakeTrackers } from "./wakeTrackers";
 
 // A race's event in Trackable: made with the race, started with its start
 // sequence, and stopped when it is scored or abandoned. A finished event can't be
@@ -24,12 +25,6 @@ function findTrackedRace(raceId: string) {
 
 const eventName = (race: { number: number; series: { name: string } }) =>
   `${race.series.name} - ${race.number}`;
-
-function reasonFor(error: unknown): string {
-  if (error instanceof ORPCError) return error.message;
-  console.error("Race tracking failed:", error);
-  return "Something went wrong in SailViz";
-}
 
 export async function createRaceEvent(raceId: string): Promise<void> {
   const race = await findTrackedRace(raceId);
@@ -247,15 +242,11 @@ export async function findTrackerStatus(raceId: string) {
   return { status: event.status, positionRate: event.positionRate, boats };
 }
 
-// Trackers answer as soon as they are asked, over the same radio channel, so
-// they are asked one at a time.
-const ASK_EVERY_MS = 1_000;
-const checking = new Set<string>();
+const waking = new Set<string>();
 
-// Asks each of the race's trackers for its status, which they answer even with
-// their GPS off. The replies show up in findTrackerStatus. Returns after asking
-// the first one.
-export async function checkTrackers(
+// Before the start: turns on the GPS of the race's trackers, and of the course's
+// moveable buoys. The boats' answers show up in findTrackerStatus.
+export async function wakeRaceTrackers(
   raceId: string,
 ): Promise<{ asked: number; gateways: number }> {
   const race = await findTrackedRace(raceId);
@@ -264,39 +255,33 @@ export async function checkTrackers(
   const event = await trackable.event.find({ eventId: race.trackableEventId });
   if (event.status !== "DRAFT") {
     throw new ORPCError("CONFLICT", {
-      message: "Tracking has started, so the trackers report by themselves",
+      message: "Tracking has started, so the trackers are already awake",
     });
   }
-  if (checking.has(raceId)) {
+  if (waking.has(raceId)) {
     throw new ORPCError("CONFLICT", {
-      message: "The trackers are already being checked",
+      message: "The trackers are already being woken",
     });
   }
-  const ids = event.participants.flatMap((p) => (p.Device ? p.Device.id : []));
-  const [first, ...rest] = ids;
-  if (!first) return { asked: 0, gateways: 0 };
-
-  const ask = (id: string) =>
-    trackable.device.command({ id, command: "status" });
-  checking.add(raceId);
+  waking.add(raceId);
   try {
-    const { gateways } = await ask(first);
-    if (gateways === 0) {
-      checking.delete(raceId);
-      return { asked: 0, gateways };
-    }
-    void (async () => {
-      for (const id of rest) {
-        await new Promise((resolve) => setTimeout(resolve, ASK_EVERY_MS));
-        await ask(id).catch((error) =>
-          console.error(`Could not check tracker ${id}:`, reasonFor(error)),
-        );
-      }
-      checking.delete(raceId);
-    })();
-    return { asked: ids.length, gateways };
+    const buoys = await prisma.buoy.findMany({
+      where: {
+        isMoveable: true,
+        trackerId: { not: "" },
+        courseBuoys: { some: { raceId } },
+      },
+      select: { trackerId: true },
+    });
+    const boats = event.participants.flatMap((p) =>
+      p.Device ? p.Device.id : [],
+    );
+    const ids = [...new Set([...boats, ...buoys.map((b) => b.trackerId)])];
+    const { gateways, done } = await wakeTrackers(trackable, ids);
+    void done.finally(() => waking.delete(raceId));
+    return { asked: gateways === 0 ? 0 : ids.length, gateways };
   } catch (error) {
-    checking.delete(raceId);
+    waking.delete(raceId);
     throw error;
   }
 }

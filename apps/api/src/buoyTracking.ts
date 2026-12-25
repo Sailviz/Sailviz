@@ -1,9 +1,11 @@
 import prisma from "@sailviz/db";
 import { ORPCError } from "@orpc/server";
-import { trackableFor } from "./trackable";
+import { reasonFor, trackableFor } from "./trackable";
+import { wakeTrackers } from "./wakeTrackers";
 
 // Moves buoys to where their trackers are. A tracker with its GPS running answers
-// at once; one that is asleep isn't woken by the request, and never answers.
+// at once. One that is asleep has no new position to give, so it is woken instead,
+// and the race officer asks again once it has had time to find itself.
 const REPLY_WAIT_MS = 8_000;
 const POLL_MS = 1_000;
 // A tracker's clock and ours can differ a little.
@@ -18,8 +20,8 @@ interface TrackedBuoy {
 
 export interface BuoyUpdate {
   name: string;
-  // noReply: it is shown at its last known position.
-  outcome: "updated" | "noReply" | "noTracker" | "unknownTracker";
+  // waking and noReply: it is shown at its last known position.
+  outcome: "updated" | "waking" | "noReply" | "noTracker" | "unknownTracker";
   // When the position now in use was measured, or typed in. Null if unknown.
   positionAt: Date | null;
 }
@@ -84,6 +86,17 @@ export async function updateBuoyPositions(
     latest = await latestPositions();
   }
 
+  let woken = false;
+  const silent = waitingFor.filter((id) => !hasReplied(id));
+  if (gateways > 0 && silent.length > 0) {
+    try {
+      woken = (await wakeTrackers(trackable, silent)).gateways > 0;
+    } catch (error) {
+      // The buoys that did answer are still worth saving.
+      console.error("Could not wake the buoys' trackers:", reasonFor(error));
+    }
+  }
+
   const updates = await Promise.all(
     buoys.map(async (buoy): Promise<BuoyUpdate> => {
       const { name, trackerId, positionAt } = buoy;
@@ -91,7 +104,11 @@ export async function updateBuoyPositions(
       if (unknown.has(trackerId)) {
         return { name, outcome: "unknownTracker", positionAt };
       }
-      const outcome = hasReplied(trackerId) ? "updated" : "noReply";
+      const outcome = hasReplied(trackerId)
+        ? "updated"
+        : woken
+          ? "waking"
+          : "noReply";
       const position = latest.get(trackerId);
       // A position typed in since the tracker was last heard is the better one.
       if (!position || (positionAt && positionAt.getTime() >= position.at)) {

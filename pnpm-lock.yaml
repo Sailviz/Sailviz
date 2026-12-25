@@ -95,8 +95,8 @@ importers:
         version: 4.1.12
     devDependencies:
       '@trackable/contract':
-        specifier: github:Sailviz/Trackable#contract-v1.1.0&path:packages/contract
-        version: git+https://github.com/Sailviz/Trackable.git#f0440aa8e33d0212375cf9e3aefbbf9221724bce&path:packages/contract(@orpc/contract@1.13.4)(zod@4.1.12)
+        specifier: github:Sailviz/Trackable#contract-v1.2.0&path:packages/contract
+        version: git+https://github.com/Sailviz/Trackable.git#2176ff8c1613521798b6b15e4cce05bc6c6c4b41&path:packages/contract(@orpc/contract@1.13.4)(zod@4.1.12)
       '@types/node':
         specifier: ^24.10.0
         version: 24.10.0
@@ -2603,9 +2603,9 @@ packages:
   '@tauri-apps/plugin-store@2.4.1':
     resolution: {integrity: sha512-ckGSEzZ5Ii4Hf2D5x25Oqnm2Zf9MfDWAzR+volY0z/OOBz6aucPKEY0F649JvQ0Vupku6UJo7ugpGRDOFOunkA==}
 
-  '@trackable/contract@git+https://github.com/Sailviz/Trackable.git#f0440aa8e33d0212375cf9e3aefbbf9221724bce&path:packages/contract':
-    resolution: {commit: f0440aa8e33d0212375cf9e3aefbbf9221724bce, path: packages/contract, repo: https://github.com/Sailviz/Trackable.git, type: git}
-    version: 1.1.0
+  '@trackable/contract@git+https://github.com/Sailviz/Trackable.git#2176ff8c1613521798b6b15e4cce05bc6c6c4b41&path:packages/contract':
+    resolution: {commit: 2176ff8c1613521798b6b15e4cce05bc6c6c4b41, path: packages/contract, repo: https://github.com/Sailviz/Trackable.git, type: git}
+    version: 1.2.0
     peerDependencies:
       '@orpc/contract': ^1.11.3
       zod: ^4.1.12
@@ -7874,7 +7874,7 @@ snapshots:
     dependencies:
       '@tauri-apps/api': 2.9.0
 
-  '@trackable/contract@git+https://github.com/Sailviz/Trackable.git#f0440aa8e33d0212375cf9e3aefbbf9221724bce&path:packages/contract(@orpc/contract@1.13.4)(zod@4.1.12)':
+  '@trackable/contract@git+https://github.com/Sailviz/Trackable.git#2176ff8c1613521798b6b15e4cce05bc6c6c4b41&path:packages/contract(@orpc/contract@1.13.4)(zod@4.1.12)':
     dependencies:
       '@orpc/contract': 1.13.4
       zod: 4.1.12

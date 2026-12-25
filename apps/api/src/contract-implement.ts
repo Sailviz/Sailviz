@@ -77,7 +77,7 @@ import {
   trackable_connection_remove,
   trackable_connection_save,
   trackable_device_list,
-  trackable_event_checkTrackers,
+  trackable_event_wakeTrackers,
   trackable_event_create,
   trackable_event_live,
   trackable_event_start,
@@ -324,7 +324,7 @@ export const mainRouter = base.router({
       tracks: trackable_event_tracks,
       live: trackable_event_live,
       trackers: trackable_event_trackers,
-      checkTrackers: trackable_event_checkTrackers,
+      wakeTrackers: trackable_event_wakeTrackers,
     },
     device: {
       list: trackable_device_list,
