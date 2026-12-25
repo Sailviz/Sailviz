@@ -4,6 +4,11 @@ import { z } from "zod";
 import * as Types from "@sailviz/types";
 import * as Trackable from "@trackable/contract";
 
+const SavedResultSchema = Types.ResultSchema.extend({
+  // The entry was saved, but this stopped Trackable being told. Null if nothing did.
+  trackingError: z.string().nullable(),
+});
+
 const TrackableConnectionSchema = z.object({
   // Turned on for the club by a platform admin.
   enabled: z.boolean(),
@@ -280,11 +285,20 @@ export const ORPCcontract = {
           crew: z.string(),
           boat: z.object({ id: z.string() }),
           sailNumber: z.string(),
+          trackerId: z.string().nullable().optional(),
         }),
       )
-      .output(Types.ResultSchema),
-    update: oc.input(Types.ResultSchema).output(Types.ResultSchema),
-    delete: oc.input(z.object({ id: z.string() })).output(Types.ResultSchema),
+      .output(SavedResultSchema),
+    update: oc
+      .input(
+        // Only the server links an entry to Trackable.
+        Types.ResultSchema.omit({ trackableParticipantId: true }).extend({
+          // Leave out to keep the boat's tracker, null to take it off.
+          trackerId: z.string().nullable().optional(),
+        }),
+      )
+      .output(SavedResultSchema),
+    delete: oc.input(z.object({ id: z.string() })).output(SavedResultSchema),
   },
   user: {
     update: oc.input(Types.UserSchema).output(Types.UserSchema),
@@ -534,21 +548,12 @@ export const ORPCcontract = {
     // Platform admins only.
     setEnabled: oc.input(z.object({ orgId: z.string(), enabled: z.boolean() })),
     participant: {
-      create: oc
-        .input(
-          z.object({
-            eventId: z.string(),
-            deviceId: z.string().nullable(),
-            name: z.string().min(1),
-          }),
-        )
-        .output(Trackable.ParticipantSchema.pick({ id: true })),
       find: oc.input(z.object({ participantId: z.string() })).output(
         Trackable.ParticipantSchema.pick({
           id: true,
           eventId: true,
           name: true,
-        }),
+        }).extend({ trackerId: z.string().nullable() }),
       ),
       positions: oc
         .input(

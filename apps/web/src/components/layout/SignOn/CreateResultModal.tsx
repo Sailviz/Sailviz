@@ -12,8 +12,20 @@ import * as Types from '@sailviz/types'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import isTauriRuntime from '../../../is-tauri'
+import { TrackerSelect, type Tracker } from '@components/TrackerSelect'
 
-export default function CreateResultModal({ todaysRaces, boats, trackers }: { todaysRaces: Types.RaceType[]; boats: Types.BoatType[]; trackers: { id: string; name: string }[] }) {
+export default function CreateResultModal({
+    todaysRaces,
+    boats,
+    trackers,
+    showTrackers
+}: {
+    todaysRaces: Types.RaceType[]
+    boats: Types.BoatType[]
+    trackers: Tracker[] | undefined
+    // Whether the club uses Trackable.
+    showTrackers: boolean
+}) {
     const createResultMutation = useMutation(
         orpcClient.result.create.mutationOptions({
             onError: _ => {
@@ -22,20 +34,17 @@ export default function CreateResultModal({ todaysRaces, boats, trackers }: { to
             }
         })
     )
-    const updateResultMutation = useMutation(orpcClient.result.update.mutationOptions())
-    const createParticipantMutation = useMutation(orpcClient.trackable.participant.create.mutationOptions())
 
     const [open, setOpen] = useState(false)
     const [helm, setHelm] = useState('')
     const [crew, setCrew] = useState('')
     const [sailNumber, setSailNumber] = useState('')
-    const [selectedTracker, setSelectedTracker] = useState({ label: '', value: '' })
-    const [trackerId, setTrackerId] = useState('')
+    const [trackerId, setTrackerId] = useState<string | null>(null)
+    const [submitting, setSubmitting] = useState(false)
 
     const queryClient = useQueryClient()
 
     const { theme } = useTheme()
-    let submitDisabled = false
 
     const [selectedRaces, setSelectedRaces] = useState<string[]>([])
     //array of fleets, dimensionally equal to selectedRaces
@@ -79,10 +88,9 @@ export default function CreateResultModal({ todaysRaces, boats, trackers }: { to
 
     const Submit = async () => {
         //don't process submission if it's disabled
-        if (submitDisabled == true) return
+        if (submitting) return
 
         //check if all fields are filled in
-        submitDisabled = true
         let error = false
         if (helm == '') {
             setHelmError(true)
@@ -102,45 +110,33 @@ export default function CreateResultModal({ todaysRaces, boats, trackers }: { to
             alert('Please select at least one race')
             error = true
         }
-        // if not all filled in, enable submit button and return
-        if (error) {
-            submitDisabled = false
-            return
-        }
+        if (error) return
 
-        //call submit for each fleet selected
-        for (let i = 0; i < selectedFleets.length; i++) {
-            //create the participant in trackable.
-            let participantId = ''
-            if (trackerId != '') {
-                const race = todaysRaces.filter(race => race.fleets.some(f => f.id == selectedFleets[i]))[0]!
-                console.log(race)
-                if (race.trackableEventId != null) {
-                    const participant = await createParticipantMutation.mutateAsync({ eventId: race.trackableEventId, deviceId: trackerId, name: `${sailNumber}  ${helm}` })
-                    participantId = participant.id
-                } else {
-                    console.log("trackable event id is null, can't create participant")
-                }
+        //call submit for each fleet selected. One race going wrong doesn't stop the others
+        setSubmitting(true)
+        const problems: string[] = []
+        let entered = 0
+        for (const fleetId of selectedFleets) {
+            const race = todaysRaces?.find(race => race.fleets.some(fleet => fleet.id == fleetId))
+            const raceName = `${race?.series?.name} ${race?.number}`
+            try {
+                const result = await createResultMutation.mutateAsync({ fleetId, helm, crew, boat: selectedBoat.value, sailNumber, trackerId })
+                entered++
+                if (result.trackingError) problems.push(`${raceName}: entered, but not tracked. ${result.trackingError}`)
+            } catch (error) {
+                problems.push(`${raceName}: not entered. ${error instanceof Error ? error.message : error}`)
             }
-            await createResult(selectedFleets[i]!, helm, crew, selectedBoat.value, sailNumber, participantId)
         }
+        setSubmitting(false)
         todaysRaces.forEach(race => {
             queryClient.invalidateQueries({
                 queryKey: orpcClient.race.find.key({ type: 'query', input: { raceId: race.id } })
             })
         })
 
-        setOpen(false)
-    }
-
-    const createResult = async (fleetId: string, helm: string, crew: string, boat: Types.BoatType, sailNum: string, participantId: string) => {
-        console.log('createResult', fleetId, helm, crew, boat, sailNum)
-        //create a result for each fleet
-        let result = await createResultMutation.mutateAsync({ fleetId: fleetId, helm: helm, crew: crew, boat: boat, sailNumber: sailNum })
-        console.log('result', result)
-        await updateResultMutation.mutateAsync({ ...result, Helm: helm, Crew: crew, boat: boat, SailNumber: sailNum, trackableParticipantId: participantId })
-
-        console.log(helm, crew, boat, sailNum, fleetId)
+        if (problems.length > 0) alert(problems.join('\n'))
+        // Stay open to put things right, unless some races were entered.
+        if (entered > 0) setOpen(false)
     }
 
     const clearFields = async () => {
@@ -150,14 +146,11 @@ export default function CreateResultModal({ todaysRaces, boats, trackers }: { to
         setSailNumError(false)
         setHelm('')
         setCrew('')
-        setTrackerId('')
         setSailNumber('')
         setSelectedRaces([])
         setSelectedFleets([])
         setSelectedBoat({ label: '', value: {} as Types.BoatType })
-        setSelectedTracker({ label: '', value: '' })
-        setTrackerId('')
-        submitDisabled = false
+        setTrackerId(null)
     }
 
     useEffect(() => {
@@ -170,7 +163,6 @@ export default function CreateResultModal({ todaysRaces, boats, trackers }: { to
                 console.log(trackers?.find(tracker => tracker.id == res))
                 const tracker = trackers?.find(tracker => tracker.id === res)
                 if (!tracker) return
-                setSelectedTracker({ label: tracker.name, value: tracker.id })
                 setTrackerId(tracker.id)
             })
         }
@@ -346,66 +338,15 @@ export default function CreateResultModal({ todaysRaces, boats, trackers }: { to
                             )
                         })}
                     </div>
-                    <div className='flex flex-col px-6'>
-                        <p className='text-2xl font-bold'>Tracker ID - Please ignore</p>
-                        <Select<{ label: string; value: string }>
-                            id='trackerId'
-                            key={selectedTracker.label}
-                            className=' w-56 text-3xl'
-                            options={trackers?.map(tracker => {
-                                return { label: tracker.name, value: tracker.id }
-                            })}
-                            value={selectedTracker}
-                            onChange={choice => {
-                                setTrackerId(choice!.value)
-                                setSelectedTracker(choice!)
-                            }}
-                            styles={{
-                                control: provided =>
-                                    ({
-                                        ...provided,
-                                        border: 'none',
-                                        padding: '0.5rem',
-                                        fontSize: '1rem',
-                                        borderRadius: '0.5rem',
-                                        color: 'white',
-                                        backgroundColor: theme == 'dark' ? '#27272a' : '#f4f4f5',
-                                        '&:hover': {
-                                            backgroundColor: theme == 'dark' ? '#3f3f46' : '#e4e4e7'
-                                        }
-                                    }) as CSSObjectWithLabel,
-                                option: (provided, state) =>
-                                    ({
-                                        ...provided,
-                                        color: theme == 'dark' ? 'white' : 'black',
-                                        backgroundColor: theme == 'dark' ? (state.isSelected ? '#27272a' : '#18181b') : state.isSelected ? '#f4f4f5' : 'white',
-                                        '&:hover': {
-                                            backgroundColor: theme == 'dark' ? '#3f3f46' : '#d4d4d8'
-                                        }
-                                    }) as CSSObjectWithLabel,
-                                menu: provided =>
-                                    ({
-                                        ...provided,
-                                        backgroundColor: theme == 'dark' ? '#18181b' : 'white',
-                                        border: theme == 'dark' ? '2px solid #3f3f46' : '2px solid #d4d4d8',
-                                        fontSize: '1rem'
-                                    }) as CSSObjectWithLabel,
-                                input: provided =>
-                                    ({
-                                        ...provided,
-                                        color: theme == 'dark' ? 'white' : 'black'
-                                    }) as CSSObjectWithLabel,
-                                singleValue: provided =>
-                                    ({
-                                        ...provided,
-                                        color: theme == 'dark' ? 'white' : 'black'
-                                    }) as CSSObjectWithLabel
-                            }}
-                        />
-                    </div>
+                    {showTrackers && (
+                        <div className='flex flex-col px-6'>
+                            <p className='text-2xl font-bold'>Tracker</p>
+                            <TrackerSelect trackers={trackers} value={trackerId} onChange={setTrackerId} />
+                        </div>
+                    )}
                 </div>
                 <DialogFooter>
-                    <Button color='success' onClick={Submit}>
+                    <Button color='success' onClick={Submit} disabled={submitting}>
                         Submit
                     </Button>
                 </DialogFooter>

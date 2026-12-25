@@ -80,7 +80,6 @@ import {
   trackable_event_find,
   trackable_event_start,
   trackable_event_stop,
-  trackable_participant_create,
   trackable_participant_find,
   trackable_participant_positions,
   trackable_setEnabled,
@@ -310,7 +309,6 @@ export const mainRouter = base.router({
     setEnabled: trackable_setEnabled,
     setWaitToStart: trackable_setWaitToStart,
     participant: {
-      create: trackable_participant_create,
       find: trackable_participant_find,
       positions: trackable_participant_positions,
     },

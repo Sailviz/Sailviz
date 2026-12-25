@@ -47,7 +47,7 @@ export default function SignOnView() {
                     })}
                 </div>
                 <div className='mt-2 text-center max-h-[5vh] overflow-hidden'>
-                    <CreateResultModal todaysRaces={todaysRaces} boats={boats} trackers={trackers ?? []} />
+                    <CreateResultModal todaysRaces={todaysRaces} boats={boats} trackers={trackers} showTrackers={org?.orgData?.trackableEnabled === true} />
                 </div>
             </div>
         </>

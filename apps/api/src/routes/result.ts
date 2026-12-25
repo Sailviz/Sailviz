@@ -7,6 +7,11 @@ import {
   canRunRace,
   findFleetRaceAccess,
 } from "../raceAccess";
+import {
+  trackNewEntry,
+  untrackDeletedEntry,
+  updateEntryTracking,
+} from "../raceTracking";
 
 export const createResult = authed.result.create.handler(
   async ({ input, context }) => {
@@ -28,7 +33,9 @@ export const createResult = authed.result.create.handler(
       },
     });
     if (existingResult) {
-      throw new ORPCError("CONFLICT");
+      throw new ORPCError("CONFLICT", {
+        message: "This boat is already entered",
+      });
     }
     const newResult = await prisma.result.create({
       data: {
@@ -60,11 +67,13 @@ export const createResult = authed.result.create.handler(
         fleet: true,
       },
     });
-    if (newResult) {
-      return newResult;
-    } else {
-      throw new ORPCError("BAD_REQUEST");
-    }
+    if (!input.trackerId) return { ...newResult, trackingError: null };
+    const trackingError = await trackNewEntry(newResult.id, input.trackerId);
+    const { trackableParticipantId } = await prisma.result.findUniqueOrThrow({
+      where: { id: newResult.id },
+      select: { trackableParticipantId: true },
+    });
+    return { ...newResult, trackableParticipantId, trackingError };
   },
 );
 
@@ -72,7 +81,13 @@ export const updateResult = authed.result.update.handler(
   async ({ input, context }) => {
     const current = await prisma.result.findUnique({
       where: { id: input.id },
-      select: { fleetId: true, userId: true },
+      select: {
+        fleetId: true,
+        userId: true,
+        Helm: true,
+        SailNumber: true,
+        trackableParticipantId: true,
+      },
     });
     const race = current?.fleetId
       ? await findFleetRaceAccess(current.fleetId)
@@ -86,12 +101,12 @@ export const updateResult = authed.result.update.handler(
         throw new ORPCError("NOT_FOUND", { message: "Result not found" });
       }
       assertSignOnOpen(context.auth, race);
-    } else if (input.fleetId !== current.fleetId) {
-      await assertCanRunRace(
-        context.auth,
-        await findFleetRaceAccess(input.fleetId),
-        "Fleet",
-      );
+    }
+    let moved = false;
+    if (canRun && input.fleetId !== current.fleetId) {
+      const newRace = await findFleetRaceAccess(input.fleetId);
+      await assertCanRunRace(context.auth, newRace, "Fleet");
+      moved = newRace?.id !== race.id;
     }
 
     await prisma.result.update({
@@ -112,7 +127,6 @@ export const updateResult = authed.result.update.handler(
         SailNumber: input.SailNumber,
         Crew: input.Crew,
         Helm: input.Helm,
-        trackableParticipantId: input.trackableParticipantId,
         // Sailors editing their own entry can't touch the scoring.
         ...(canRun
           ? {
@@ -132,11 +146,27 @@ export const updateResult = authed.result.update.handler(
         fleet: true,
       },
     });
-    if (updatedResult) {
-      return updatedResult;
-    } else {
-      throw new ORPCError("BAD_REQUEST");
+
+    // This runs for every finish and position during a race, so only go to
+    // Trackable when something it knows about has changed.
+    const renamed =
+      input.Helm !== current.Helm || input.SailNumber !== current.SailNumber;
+    if (
+      input.trackerId === undefined &&
+      !(current.trackableParticipantId && (renamed || moved))
+    ) {
+      return { ...updatedResult, trackingError: null };
     }
+    const trackingError = await updateEntryTracking(input.id, {
+      renamed,
+      movedFrom: moved ? { orgId: race.series.orgId } : null,
+      trackerId: input.trackerId,
+    });
+    const { trackableParticipantId } = await prisma.result.findUniqueOrThrow({
+      where: { id: input.id },
+      select: { trackableParticipantId: true },
+    });
+    return { ...updatedResult, trackableParticipantId, trackingError };
   },
 );
 
@@ -146,11 +176,10 @@ export const deleteResult = authed.result.delete.handler(
       where: { id: input.id },
       select: { fleetId: true },
     });
-    await assertCanRunRace(
-      context.auth,
-      current?.fleetId ? await findFleetRaceAccess(current.fleetId) : null,
-      "Result",
-    );
+    const race = current?.fleetId
+      ? await findFleetRaceAccess(current.fleetId)
+      : null;
+    await assertCanRunRace(context.auth, race, "Result");
     const res = await prisma.result.delete({
       where: {
         id: input.id,
@@ -160,10 +189,12 @@ export const deleteResult = authed.result.delete.handler(
         fleet: true,
       },
     });
-    if (res) {
-      return res;
-    } else {
-      throw new ORPCError("BAD_REQUEST");
-    }
+    const trackingError = res.trackableParticipantId
+      ? await untrackDeletedEntry(
+          race!.series.orgId,
+          res.trackableParticipantId,
+        )
+      : null;
+    return { ...res, trackingError };
   },
 );

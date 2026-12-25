@@ -47,7 +47,7 @@ file, then the code.
     `src/raceAccess.ts`: who may run a race, including the demo exception and sailors entering themselves.
   - `src/trackable.ts`: the only place that calls Trackable. `trackableFor(orgId)` gives a client using that club's key.
     `src/routes/trackable.ts`: what the web may ask for through it.
-  - `src/raceTracking.ts`: creates, starts and stops the Trackable event of a race.
+  - `src/raceTracking.ts`: creates, starts and stops the Trackable event of a race, and keeps its boats in step.
   - `src/routes/updater.ts`: desktop app updates, served from MinIO.
 - `apps/web`: Vite, React 19, TanStack Router/Query, shadcn, react-leaflet. `src/routeTree.gen.ts` is generated.
   - `routes/HRace`: handicap race control. `routes/PRace`: pursuit. `routes/SignOn`: club sign-on.
@@ -132,6 +132,10 @@ and desktop releases.
 - **If tracking can't start**, the club's `trackableWaitToStart` decides: start anyway (default) or hold the sequence.
   Both show a pop-up; a held race can still be started without tracking. Earlier races holding a tracker are only
   stopped if someone presses the button.
+- **Boats in Trackable:** only boats with a tracker are added to the race's event, and only the server sets
+  `trackableParticipantId`. The web sends `trackerId` with `result.create`/`update` (left out: no change, null: take it
+  off). It can change until the race starts. The entry is always saved; `trackingError` says what Trackable refused.
+- `result.update` runs for every finish, so it only calls Trackable when the helm, sail number, tracker or race changed.
 - **Abandoned races** keep their entries and laps, are left out of the series results, and can't be run again: add a new
   race.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.

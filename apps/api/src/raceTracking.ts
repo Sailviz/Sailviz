@@ -5,6 +5,9 @@ import { trackableConnection, trackableFor } from "./trackable";
 // A race's event in Trackable: made with the race, started with its start
 // sequence, and stopped when it is scored or abandoned. A finished event can't be
 // started again.
+//
+// Only boats with a tracker are in the event, as its participants. Trackable lets
+// trackers change until the event starts.
 
 function findTrackedRace(raceId: string) {
   return prisma.race.findUniqueOrThrow({
@@ -137,6 +140,208 @@ export async function stopRaceEvent(raceId: string): Promise<string | null> {
     ) {
       return null;
     }
+    return reasonFor(error);
+  }
+}
+
+function findTrackedEntry(resultId: string) {
+  return prisma.result.findUniqueOrThrow({
+    where: { id: resultId },
+    select: {
+      Helm: true,
+      SailNumber: true,
+      trackableParticipantId: true,
+      fleet: {
+        select: {
+          race: {
+            select: {
+              trackableEventId: true,
+              series: { select: { orgId: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+function linkEntry(resultId: string, participantId: string | null) {
+  return prisma.result.update({
+    where: { id: resultId },
+    data: { trackableParticipantId: participantId },
+  });
+}
+
+async function addParticipant(
+  resultId: string,
+  trackerId: string,
+): Promise<void> {
+  const entry = await findTrackedEntry(resultId);
+  const race = entry.fleet?.race;
+  if (!race?.trackableEventId) {
+    throw new ORPCError("CONFLICT", {
+      message: "This race isn't set up in Trackable",
+    });
+  }
+  const trackable = await trackableFor(race.series.orgId);
+  const participant = await trackable.participant.create({
+    eventId: race.trackableEventId,
+    name: participantName(entry),
+    deviceId: trackerId,
+    externalId: resultId,
+  });
+  await linkEntry(resultId, participant.id);
+}
+
+const participantName = (entry: { SailNumber: string; Helm: string }) =>
+  `${entry.SailNumber} ${entry.Helm}`;
+
+const isNotFound = (error: unknown) =>
+  error instanceof ORPCError && error.code === "NOT_FOUND";
+
+async function removeParticipant(
+  orgId: string,
+  participantId: string,
+): Promise<void> {
+  const trackable = await trackableFor(orgId);
+  try {
+    await trackable.participant.remove({ participantId });
+  } catch (error) {
+    // Already deleted in Trackable.
+    if (!isNotFound(error)) throw error;
+  }
+}
+
+async function usesTrackable(orgId: string): Promise<boolean> {
+  const { enabled, connection } = await trackableConnection(orgId);
+  return enabled && connection !== null;
+}
+
+// The functions below run after the entry itself is saved, and never undo it: a
+// boat can race without being tracked. They return what went wrong, or null.
+
+export async function trackNewEntry(
+  resultId: string,
+  trackerId: string,
+): Promise<string | null> {
+  try {
+    await addParticipant(resultId, trackerId);
+    return null;
+  } catch (error) {
+    return reasonFor(error);
+  }
+}
+
+export interface EntryChange {
+  renamed: boolean;
+  // The club and race it was in before, if it moved to another race.
+  movedFrom: { orgId: string } | null;
+  // Undefined leaves the tracker alone, null takes it off the boat.
+  trackerId: string | null | undefined;
+}
+
+export async function updateEntryTracking(
+  resultId: string,
+  change: EntryChange,
+): Promise<string | null> {
+  try {
+    const entry = await findTrackedEntry(resultId);
+    const participantId = entry.trackableParticipantId;
+    const orgId = entry.fleet!.race.series.orgId;
+    if (!participantId) {
+      if (change.trackerId) await addParticipant(resultId, change.trackerId);
+      return null;
+    }
+    // Without a new tracker to set up, a club that stopped using Trackable
+    // shouldn't hear about it.
+    if (!change.trackerId && !(await usesTrackable(orgId))) return null;
+
+    if (change.movedFrom) {
+      const { orgId: oldOrgId } = change.movedFrom;
+      let trackerId = change.trackerId;
+      if (trackerId === undefined) {
+        trackerId = await findTracker(oldOrgId, participantId);
+      }
+      await removeParticipant(oldOrgId, participantId);
+      await linkEntry(resultId, null);
+      if (trackerId) await addParticipant(resultId, trackerId);
+      return null;
+    }
+
+    const trackable = await trackableFor(orgId);
+    try {
+      // On its own, so that a refused tracker doesn't stop the new name.
+      if (change.renamed) {
+        await trackable.participant.update({
+          participantId,
+          name: participantName(entry),
+        });
+      }
+      if (change.trackerId !== undefined) {
+        // Also when clearing: Trackable refuses this once the event has started,
+        // but would still allow the boat to be removed.
+        await trackable.participant.update({
+          participantId,
+          deviceId: change.trackerId,
+        });
+      }
+    } catch (error) {
+      // Either the new tracker doesn't exist, or the participant was deleted in
+      // Trackable. Only the second is put right here.
+      if (!isNotFound(error)) throw error;
+      if (await participantExists(orgId, participantId)) throw error;
+      await linkEntry(resultId, null);
+      if (change.trackerId) await addParticipant(resultId, change.trackerId);
+      return null;
+    }
+    if (change.trackerId === null) {
+      await removeParticipant(orgId, participantId);
+      await linkEntry(resultId, null);
+    }
+    return null;
+  } catch (error) {
+    return reasonFor(error);
+  }
+}
+
+async function findTracker(
+  orgId: string,
+  participantId: string,
+): Promise<string | null> {
+  const trackable = await trackableFor(orgId);
+  try {
+    const participant = await trackable.participant.find({ participantId });
+    return participant.Device?.id ?? null;
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+async function participantExists(
+  orgId: string,
+  participantId: string,
+): Promise<boolean> {
+  const trackable = await trackableFor(orgId);
+  try {
+    await trackable.participant.find({ participantId });
+    return true;
+  } catch (error) {
+    if (isNotFound(error)) return false;
+    throw error;
+  }
+}
+
+export async function untrackDeletedEntry(
+  orgId: string,
+  participantId: string,
+): Promise<string | null> {
+  try {
+    if (await usesTrackable(orgId)) {
+      await removeParticipant(orgId, participantId);
+    }
+    return null;
+  } catch (error) {
     return reasonFor(error);
   }
 }

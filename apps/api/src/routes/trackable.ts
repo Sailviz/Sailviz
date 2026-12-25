@@ -150,21 +150,11 @@ export const trackable_setEnabled = adminOnly.trackable.setEnabled.handler(
 
 // PARTICIPANTS
 
-// Sailors signing themselves on aren't club members, so this only checks that the
-// event belongs to a race.
-export const trackable_participant_create =
-  authed.trackable.participant.create.handler(async ({ input, context }) => {
-    if (context.auth.isAnonymous) {
-      throw new ORPCError("FORBIDDEN", { message: "Create an account first" });
-    }
-    const trackable = await trackableForEvent(input.eventId);
-    return trackable.participant.create(input);
-  });
-
 export const trackable_participant_find =
   authed.trackable.participant.find.handler(async ({ input }) => {
     const trackable = await trackableForParticipant(input.participantId);
-    return trackable.participant.find(input);
+    const participant = await trackable.participant.find(input);
+    return { ...participant, trackerId: participant.Device?.id ?? null };
   });
 
 export const trackable_participant_positions =

@@ -7,7 +7,8 @@ import { Switch } from '@components/ui/switch'
 import { Input } from '@components/ui/input'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
-import type { BoatType, RaceType, ResultType } from '@sailviz/types'
+import type { BoatType, ResultType } from '@sailviz/types'
+import { TrackerSelect } from '@components/TrackerSelect'
 
 const resultCodeOptions = [
     { label: 'None', value: '' },
@@ -37,11 +38,28 @@ export default function EditResultModal({
     const updateResultMutation = useMutation(orpcClient.result.update.mutationOptions())
     const deleteResultMutation = useMutation(orpcClient.result.delete.mutationOptions())
 
-    const getRaceMutation = useMutation(orpcClient.race.find.mutationOptions())
+    const { data: race } = useQuery(orpcClient.race.find.queryOptions({ input: { raceId: fleet?.raceId ?? '' }, enabled: !!fleet }))
+    const raceType = race?.Type ?? 'Handicap'
+
+    // Trackable lets a boat's tracker change until the race starts.
+    const { data: org } = useQuery(orpcClient.organization.session.queryOptions({ enabled: open }))
+    const canChangeTracker =
+        open &&
+        org?.orgData?.trackableEnabled === true &&
+        org.id === race?.series?.orgId &&
+        !!race.trackableEventId &&
+        !race.abandoned &&
+        race.fleets.every(fleet => fleet.startTime === 0)
+    const { data: trackers } = useQuery(orpcClient.trackable.device.list.queryOptions({ input: { orgId: org?.id ?? '' }, enabled: canChangeTracker }))
+    const participantId = result?.trackableParticipantId ?? ''
+    const { data: participant, isLoading: trackerLoading } = useQuery(
+        orpcClient.trackable.participant.find.queryOptions({ input: { participantId }, enabled: canChangeTracker && participantId !== '' })
+    )
+    // Undefined until it is changed here.
+    const [newTrackerId, setNewTrackerId] = useState<string | null | undefined>(undefined)
+    const currentTrackerId = participantId === '' ? null : (participant?.trackerId ?? null)
 
     const queryClient = useQueryClient()
-
-    const [raceType, setRaceType] = useState('Handicap')
 
     const [viewLaps, setViewLaps] = useState(false)
     const [resultCodeOption, setResultCodeOption] = useState({ label: '', value: '' })
@@ -68,7 +86,7 @@ export default function EditResultModal({
         if (basicElapsed == '00:00:00') {
             finishTime = 0 // if no time is set make finish time 0, effectively setting the boat to have not finished
         }
-        await updateResultMutation.mutateAsync({
+        const saved = await updateResultMutation.mutateAsync({
             ...result!,
             Helm: helm,
             Crew: crew,
@@ -78,8 +96,10 @@ export default function EditResultModal({
             resultCode: resultCodeOption.value,
             numberLaps: numberLaps,
             PursuitPosition: pursuitPosition,
-            HandicapPosition: handicapPosition
+            HandicapPosition: handicapPosition,
+            trackerId: canChangeTracker ? newTrackerId : undefined
         })
+        if (saved.trackingError) alert(`Saved, but Trackable wasn't updated: ${saved.trackingError}`)
 
         await queryClient.invalidateQueries({
             queryKey: orpcClient.fleet.find.key({ type: 'query', input: { fleetId: fleet!.id } })
@@ -87,12 +107,14 @@ export default function EditResultModal({
         await queryClient.invalidateQueries({
             queryKey: orpcClient.race.find.key({ type: 'query', input: { raceId: fleet!.raceId } })
         })
+        await queryClient.invalidateQueries({ queryKey: orpcClient.trackable.participant.find.key({ type: 'query' }) })
 
         onClose()
     }
 
     const onDelete = async (result: ResultType) => {
-        await deleteResultMutation.mutateAsync({ id: result.id })
+        const removed = await deleteResultMutation.mutateAsync({ id: result.id })
+        if (removed.trackingError) alert(`Removed, but the boat is still in Trackable: ${removed.trackingError}`)
         await queryClient.invalidateQueries({
             queryKey: orpcClient.fleet.find.key({ type: 'query', input: { fleetId: fleet!.id } })
         })
@@ -103,10 +125,6 @@ export default function EditResultModal({
         if (result == undefined || fleet == undefined) {
             return
         }
-        const getRaceType = async () => {
-            setRaceType(await getRaceMutation.mutateAsync({ raceId: fleet.raceId }).then((race: RaceType) => race.Type))
-        }
-        getRaceType()
         setHelm(result.Helm)
         setCrew(result.Crew)
         setBoat(result.boat)
@@ -122,6 +140,8 @@ export default function EditResultModal({
         }
         setResultCodeOption(result.resultCode == '' ? { label: 'None', value: '' } : { label: result.resultCode, value: result.resultCode })
     }, [result, fleet])
+
+    useEffect(() => setNewTrackerId(undefined), [result, open])
 
     return (
         <Dialog open={open} onOpenChange={() => onClose()}>
@@ -203,6 +223,17 @@ export default function EditResultModal({
                             <Input type='text' value={sailNumber} onChange={e => setSailNumber(e.target.value)} placeholder=' ' />
                         </div>
                     </div>
+                    {canChangeTracker && (
+                        <div className='flex flex-col px-6 mt-2'>
+                            <p className='text-2xl font-bold'>Tracker</p>
+                            <TrackerSelect
+                                trackers={trackers}
+                                value={newTrackerId === undefined ? currentTrackerId : newTrackerId}
+                                onChange={setNewTrackerId}
+                                disabled={trackerLoading}
+                            />
+                        </div>
+                    )}
                     {advancedEdit ? (
                         <>
                             <div className='flex flex-row mt-2'>
