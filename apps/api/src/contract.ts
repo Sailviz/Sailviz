@@ -1,5 +1,5 @@
 // contract.ts
-import { oc } from "@orpc/contract";
+import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 import * as Types from "@sailviz/types";
 import * as Trackable from "@trackable/contract";
@@ -16,6 +16,36 @@ const TrackableConnectionSchema = z.object({
   keyStart: z.string().nullable(),
   updatedAt: z.date().nullable(),
 });
+
+// What a race's live map is sent. Public, so nothing here about the trackers.
+const LiveRaceMessageSchema = z.discriminatedUnion("type", [
+  // Sent first, and again whenever tracking starts or stops, or the connection
+  // to Trackable drops or comes back. Replaces everything before it.
+  z.object({
+    type: z.literal("snapshot"),
+    // Null for a race that isn't tracked.
+    status: Trackable.TEventSchema.shape.status.nullable(),
+    // Seconds between reports.
+    positionRate: z.number(),
+    // False while SailViz can't reach Trackable.
+    connected: z.boolean(),
+    // The server's time (ms), as the viewer's clock may be wrong.
+    now: z.number(),
+    boats: z.array(
+      z.object({
+        resultId: z.string(),
+        // The last minute, oldest first.
+        positions: z.array(Trackable.PositionSchema),
+      }),
+    ),
+  }),
+  z.object({
+    type: z.literal("position"),
+    resultId: z.string(),
+    position: Trackable.PositionSchema,
+  }),
+]);
+export type LiveRaceMessage = z.infer<typeof LiveRaceMessageSchema>;
 
 export const ORPCcontract = {
   lap: {
@@ -566,6 +596,8 @@ export const ORPCcontract = {
     // Whether races wait for tracking before their start sequence begins. Club
     // owners only.
     setWaitToStart: oc.input(z.object({ wait: z.boolean() })),
+    // Whether people outside the club can see its live maps. Club owners only.
+    setPublicLiveMap: oc.input(z.object({ isPublic: z.boolean() })),
     // Platform admins only.
     setEnabled: oc.input(z.object({ orgId: z.string(), enabled: z.boolean() })),
     participant: {
@@ -612,6 +644,33 @@ export const ORPCcontract = {
           ),
         }),
       ),
+      // Where the boats are now. Open to everyone, as the results are, unless
+      // the club keeps its live maps to its members; then others are told the
+      // race isn't tracked. Ends when tracking does.
+      live: oc
+        .input(z.object({ raceId: z.string() }))
+        .output(eventIterator(LiveRaceMessageSchema)),
+      // How each boat's tracker is doing, for whoever runs the race.
+      trackers: oc.input(z.object({ raceId: z.string() })).output(
+        z.object({
+          status: Trackable.TEventSchema.shape.status.nullable(),
+          // Seconds between reports.
+          positionRate: z.number(),
+          boats: z.array(
+            z.object({
+              resultId: z.string(),
+              // Milliseconds since anything came from it; null if never.
+              heardAgo: z.number().nullable(),
+              battery: z.number().nullable(),
+            }),
+          ),
+        }),
+      ),
+      // Before the start: asks every tracker to answer, without turning on its
+      // GPS. The answers show in `trackers`, about one a second.
+      checkTrackers: oc
+        .input(z.object({ raceId: z.string() }))
+        .output(z.object({ asked: z.number(), gateways: z.number() })),
     },
     device: {
       // orgId is the SailViz club.

@@ -44,6 +44,11 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 // parse JSON bodies (oRPC may expect JSON payloads)
 app.use(express.json());
 registerUpdaterRoutes(app);
+// Otherwise a proxy such as nginx may hold back a live stream until it ends.
+app.use("/trackable/event/live", (_req, res, next) => {
+  res.setHeader("X-Accel-Buffering", "no");
+  next();
+});
 // use a catch-all to let the RPC handler inspect all requests
 app.all("{/*path}", async (req, res, next) => {
   const { matched } = await mainHandler.handle(req, res, {

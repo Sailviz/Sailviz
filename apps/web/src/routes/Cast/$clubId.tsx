@@ -13,8 +13,9 @@ import { mutate } from 'swr'
 import { Progress } from '@components/ui/progress'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
+import { isRaceLive } from '@lib/liveRace'
 import { createFileRoute } from '@tanstack/react-router'
-import type { FleetType, RaceType, SeriesType } from '@sailviz/types'
+import type { RaceType, SeriesType } from '@sailviz/types'
 
 enum pageStateType {
     live,
@@ -111,25 +112,6 @@ function Page() {
         })
     }
 
-    const checkActive = (race: RaceType) => {
-        if (race.fleets.length == 0) {
-            console.error('no fleets found')
-        }
-
-        //if any fleets have been started
-        if (race.fleets.some((fleet: FleetType) => fleet.startTime != 0)) {
-            //race has started, check if all boats have finished
-            return !race.fleets
-                .flatMap((fleet: FleetType) => fleet.results)
-                .every((result: any) => {
-                    if (result!.finishTime != 0) {
-                        return true
-                    }
-                })
-        }
-        return false
-    }
-
     const showPage = async (id: string, type: string) => {
         switch (type) {
             case 'race':
@@ -177,7 +159,7 @@ function Page() {
         if (todaysRaces.length > 0) {
             for (let i = 0; i < todaysRaces.length; i++) {
                 const res = (await findRaceMutation.mutateAsync({ raceId: todaysRaces[i]!.id })) as RaceType
-                if (checkActive(res)) {
+                if (isRaceLive(res)) {
                     setActiveRaceData(res)
                     activeFlag = true
                     break

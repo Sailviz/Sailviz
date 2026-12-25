@@ -24,14 +24,15 @@ export interface AuthInfo {
 export const base =
   implement(ORPCcontract).$context<RequestHeadersPluginContext>();
 
-// Requires a login. Works for cookie sessions (web) and bearer tokens (Tauri).
-export const authed = base.use(async ({ context, next }) => {
+// Who is logged in, or null. Works for cookie sessions (web) and bearer tokens
+// (Tauri). For public procedures that show members more; others use `authed`.
+export async function findAuth(
+  headers: Headers | undefined,
+): Promise<AuthInfo | null> {
   const session = (await auth.api.getSession({
-    headers: context.reqHeaders ?? new Headers(),
+    headers: headers ?? new Headers(),
   })) as any; // the auth export's type leaves out the plugins' fields
-  if (!session) {
-    throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
-  }
+  if (!session) return null;
 
   // The active club is stored on the session; confirm the user is still a
   // member, so removing someone from a club takes effect immediately.
@@ -43,12 +44,20 @@ export const authed = base.use(async ({ context, next }) => {
       })
     : null;
 
-  const authInfo: AuthInfo = {
+  return {
     userId: session.user.id,
     isAnonymous: session.user.isAnonymous === true,
     orgId: member ? activeOrgId : null,
     orgRole: member?.role ?? null,
   };
+}
+
+// Requires a login.
+export const authed = base.use(async ({ context, next }) => {
+  const authInfo = await findAuth(context.reqHeaders);
+  if (!authInfo) {
+    throw new ORPCError("UNAUTHORIZED", { message: "Login required" });
+  }
   return next({ context: { auth: authInfo } });
 });
 

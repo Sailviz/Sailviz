@@ -165,6 +165,7 @@ export const OrgDataSchema = z.object({
   defaultPursuitLength: z.number(),
   trackableEnabled: z.boolean(),
   trackableWaitToStart: z.boolean(),
+  publicLiveMap: z.boolean(),
   organizationId: z.string(),
   duties: z.array(DutySchema).optional(),
   defaultClassFlag: flagSchema,

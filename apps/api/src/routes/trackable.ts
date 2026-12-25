@@ -4,14 +4,19 @@ import {
   adminOnly,
   assertOrgOwns,
   authed,
+  base,
+  findAuth,
   requireOrg,
   requireOrgOwner,
   type AuthInfo,
 } from "../orpc";
-import { findRaceAccess } from "../raceAccess";
+import { assertCanRunRace, findRaceAccess } from "../raceAccess";
+import { endPublicViews, watchRace } from "../liveTracking";
 import {
+  checkTrackers,
   createRaceEvent,
   findRaceTracks,
+  findTrackerStatus,
   startRaceEvent,
   stopRaceEvent,
 } from "../raceTracking";
@@ -122,6 +127,16 @@ export const trackable_setWaitToStart = authed.trackable.setWaitToStart.handler(
   },
 );
 
+export const trackable_setPublicLiveMap =
+  authed.trackable.setPublicLiveMap.handler(async ({ input, context }) => {
+    const orgId = requireOrgOwner(context.auth);
+    await prisma.orgData.update({
+      where: { organizationId: orgId },
+      data: { publicLiveMap: input.isPublic },
+    });
+    if (!input.isPublic) endPublicViews(orgId);
+  });
+
 export const trackable_setEnabled = adminOnly.trackable.setEnabled.handler(
   async ({ input }) => {
     const { count } = await prisma.orgData.updateMany({
@@ -184,6 +199,26 @@ export const trackable_event_stop = authed.trackable.event.stop.handler(
 export const trackable_event_tracks = authed.trackable.event.tracks.handler(
   ({ input }) => findRaceTracks(input.raceId),
 );
+
+export const trackable_event_live = base.trackable.event.live.handler(
+  async function* ({ input, context, signal }) {
+    const auth = await findAuth(context.reqHeaders);
+    yield* watchRace(input.raceId, auth?.orgId ?? null, signal);
+  },
+);
+
+export const trackable_event_trackers = authed.trackable.event.trackers.handler(
+  async ({ input, context }) => {
+    await assertCanRunRace(context.auth, await findRaceAccess(input.raceId));
+    return findTrackerStatus(input.raceId);
+  },
+);
+
+export const trackable_event_checkTrackers =
+  authed.trackable.event.checkTrackers.handler(async ({ input, context }) => {
+    await assertCanRunRace(context.auth, await findRaceAccess(input.raceId));
+    return checkTrackers(input.raceId);
+  });
 
 // DEVICES
 

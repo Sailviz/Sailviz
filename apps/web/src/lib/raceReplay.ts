@@ -47,22 +47,27 @@ function headingAt(track: Position[], index: number): number {
     return 0
 }
 
-export function boatAt(track: Position[], time: number): BoatState | null {
+/** Steps of the golden angle keep neighbouring colours apart, however many boats there are. */
+export function boatColor(index: number): string {
+    return `hsl(${Math.round(index * 137.5) % 360} 85% 42%)`
+}
+
+export function boatAt(track: Position[], time: number, maxGap = MAX_GAP): BoatState | null {
     const index = indexAt(track, time)
     if (index < 0) return null
     const from = track[index]
     const to = track[index + 1]
     const heading = headingAt(track, index)
-    if (to && to.timestamp - from.timestamp <= MAX_GAP) {
+    if (to && to.timestamp - from.timestamp <= maxGap) {
         const part = (time - from.timestamp) / (to.timestamp - from.timestamp)
         return { position: [from.lat + (to.lat - from.lat) * part, from.lon + (to.lon - from.lon) * part], heading, stale: false }
     }
-    return { position: [from.lat, from.lon], heading, stale: time - from.timestamp > MAX_GAP }
+    return { position: [from.lat, from.lon], heading, stale: time - from.timestamp > maxGap }
 }
 
 /** The track between two times, ending where the boat is at the second. */
-export function trackBetween(track: Position[], start: number, end: number): LatLon[] {
-    const boat = boatAt(track, end)
+export function trackBetween(track: Position[], start: number, end: number, maxGap = MAX_GAP): LatLon[] {
+    const boat = boatAt(track, end, maxGap)
     if (!boat) return []
     const points = track.slice(Math.max(0, indexAt(track, start)), indexAt(track, end) + 1).map((p): LatLon => [p.lat, p.lon])
     return [...points, boat.position]

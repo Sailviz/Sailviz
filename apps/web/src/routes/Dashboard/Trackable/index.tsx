@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
 import { TrackableConnection } from '@components/TrackableConnection'
 import { TrackableStartSetting } from '@components/TrackableStartSetting'
+import { PublicLiveMapSetting } from '@components/PublicLiveMapSetting'
 import BuoyTable from '@components/tables/BuoyTable'
 import CreateBuoyDialog from '@components/layout/dashboard/CreateBuoyModal'
 
@@ -43,6 +44,7 @@ function Page() {
             </div>
             <TrackableConnection />
             <TrackableStartSetting />
+            <PublicLiveMapSetting />
             <BuoyTable />
             <CreateBuoyDialog />
         </div>

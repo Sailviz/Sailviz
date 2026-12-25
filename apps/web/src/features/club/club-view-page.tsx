@@ -5,6 +5,7 @@ import { CircleAlert } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
+import { isRaceLive } from '@lib/liveRace'
 import * as Types from '@sailviz/types'
 import UpcomingRacesTable from '@components/tables/UpcomingRacesTable'
 import SeriesTable from '@features/series/series-table'
@@ -27,39 +28,13 @@ const ClubViewPage = ({ orgName }: { orgName: string }) => {
     const raceTableFilters = useRaceTableFilters()
     const seriesTableFilters = useSeriesTableFilters()
 
-    const checkActive = (race: Types.RaceType) => {
-        if (race.fleets!.length == 0) {
-            console.error('no fleets found')
-        }
-
-        if (race.Type == 'Handicap') {
-            //if any fleets have been started
-            if (race.fleets!.some(fleet => fleet.startTime != 0)) {
-                //race has started, check if all boats have finished
-                return !race
-                    .fleets!.flatMap(fleet => fleet.results)
-                    .every(result => {
-                        if (result!.finishTime != 0 || result!.resultCode != '') {
-                            return true
-                        }
-                    })
-            }
-        } else if (race.Type == 'Pursuit') {
-            //if any fleets have been started
-            if (race.fleets!.some(fleet => fleet.startTime != 0)) {
-                //this returns true if the race is still running, and false if the race has finished.
-                return race.fleets[0]!.startTime + race.series?.settings.pursuitLength * 60 > Math.floor(new Date().getTime() / 1000)
-            }
-        }
-        return false
-    }
     useEffect(() => {
         if (club == undefined) return
         todaysRaces.mutateAsync({ orgId: club.id }).then(races => {
             if (races.length > 0) {
                 for (let i = 0; i < races.length; i++) {
                     findRaceMutation.mutateAsync({ raceId: races[i]!.id }).then(race => {
-                        if (checkActive(race)) {
+                        if (isRaceLive(race)) {
                             setShowLiveBanner(true)
                         }
                     })

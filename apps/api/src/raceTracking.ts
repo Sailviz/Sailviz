@@ -203,6 +203,104 @@ export async function findRaceTracks(raceId: string) {
   return { status, boats };
 }
 
+// When each boat's tracker was last heard, for the race officer.
+export async function findTrackerStatus(raceId: string) {
+  const race = await prisma.race.findUniqueOrThrow({
+    where: { id: raceId },
+    select: {
+      trackableEventId: true,
+      series: { select: { orgId: true } },
+      fleets: {
+        select: {
+          results: {
+            where: { isDeleted: false },
+            select: { id: true, trackableParticipantId: true },
+          },
+        },
+      },
+    },
+  });
+  const eventId = race.trackableEventId;
+  if (!eventId) return { status: null, positionRate: 0, boats: [] };
+
+  const trackable = await trackableFor(race.series.orgId);
+  const [event, latest] = await Promise.all([
+    trackable.event.find({ eventId }),
+    trackable.event.latest({ eventId }),
+  ]);
+  const byParticipant = new Map(latest.map((l) => [l.participantId, l]));
+  const now = Date.now();
+  const boats = race.fleets
+    .flatMap((fleet) => fleet.results)
+    .flatMap(({ id, trackableParticipantId }) => {
+      const state =
+        trackableParticipantId && byParticipant.get(trackableParticipantId);
+      if (!state) return [];
+      const { lastHeard, battery } = state;
+      return {
+        resultId: id,
+        // An age rather than a time, as the browser's clock may be wrong.
+        heardAgo: lastHeard === null ? null : Math.max(0, now - lastHeard),
+        battery,
+      };
+    });
+  return { status: event.status, positionRate: event.positionRate, boats };
+}
+
+// Trackers answer as soon as they are asked, over the same radio channel, so
+// they are asked one at a time.
+const ASK_EVERY_MS = 1_000;
+const checking = new Set<string>();
+
+// Asks each of the race's trackers for its status, which they answer even with
+// their GPS off. The replies show up in findTrackerStatus. Returns after asking
+// the first one.
+export async function checkTrackers(
+  raceId: string,
+): Promise<{ asked: number; gateways: number }> {
+  const race = await findTrackedRace(raceId);
+  if (!race.trackableEventId) return { asked: 0, gateways: 0 };
+  const trackable = await trackableFor(race.series.orgId);
+  const event = await trackable.event.find({ eventId: race.trackableEventId });
+  if (event.status !== "DRAFT") {
+    throw new ORPCError("CONFLICT", {
+      message: "Tracking has started, so the trackers report by themselves",
+    });
+  }
+  if (checking.has(raceId)) {
+    throw new ORPCError("CONFLICT", {
+      message: "The trackers are already being checked",
+    });
+  }
+  const ids = event.participants.flatMap((p) => (p.Device ? p.Device.id : []));
+  const [first, ...rest] = ids;
+  if (!first) return { asked: 0, gateways: 0 };
+
+  const ask = (id: string) =>
+    trackable.device.command({ id, command: "status" });
+  checking.add(raceId);
+  try {
+    const { gateways } = await ask(first);
+    if (gateways === 0) {
+      checking.delete(raceId);
+      return { asked: 0, gateways };
+    }
+    void (async () => {
+      for (const id of rest) {
+        await new Promise((resolve) => setTimeout(resolve, ASK_EVERY_MS));
+        await ask(id).catch((error) =>
+          console.error(`Could not check tracker ${id}:`, reasonFor(error)),
+        );
+      }
+      checking.delete(raceId);
+    })();
+    return { asked: ids.length, gateways };
+  } catch (error) {
+    checking.delete(raceId);
+    throw error;
+  }
+}
+
 // Returns why tracking couldn't be stopped, or null if it isn't running now.
 export async function stopRaceEvent(raceId: string): Promise<string | null> {
   const race = await findTrackedRace(raceId);

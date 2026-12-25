@@ -142,6 +142,8 @@ model orgData {
   trackableOrgId           String?
   // Hold a race's start sequence until Trackable is tracking it.
   trackableWaitToStart     Boolean      @default(false)
+  // Whether people outside the club can see where its boats are during a race.
+  publicLiveMap            Boolean      @default(true)
   duties                   Duties[]
   organization             Organization @relation(references: [id], fields: [organizationId])
   organizationId           String       @unique

@@ -2,6 +2,8 @@ import { Button } from '@components/ui/button'
 import { Spinner } from '@components/ui/spinner'
 import type { FleetType, ResultType } from '@sailviz/types'
 import { useEffect, useRef, useState } from 'react'
+import type { BoatTracker } from '@hooks/use-trackers'
+import { TrackerStatus } from './TrackerStatus'
 
 // these options are the same across all fleets
 enum raceStateType {
@@ -34,7 +36,8 @@ export default function BoatCard({
     raceState,
     lapBoat,
     finishBoat,
-    showRetireModal
+    showRetireModal,
+    tracker
 }: {
     result: ResultType
     fleet: FleetType
@@ -44,6 +47,7 @@ export default function BoatCard({
     lapBoat: (id: string) => void
     finishBoat: (id: string) => void
     showRetireModal: (id: string) => void
+    tracker?: BoatTracker
 }) {
     const [isDisabled, setIsDisabled] = useState(false)
 
@@ -96,6 +100,7 @@ export default function BoatCard({
                             )}
                         </>
                     )}
+                    {tracker && <TrackerStatus tracker={tracker} />}
                 </div>
                 {isDisabled ? (
                     <Button variant={'outline'} className=' w-36 m-6 h-4/6 text-xl'>

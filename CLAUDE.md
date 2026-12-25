@@ -51,6 +51,8 @@ file, then the code.
     step, and gets their tracks for the replay (`components/layout/RaceReplay.tsx`).
   - `src/buoyTracking.ts`: asks moveable buoys' trackers where they are and saves it. `src/course.ts`: keeps a race's
     own copy of its buoys' positions once it has started.
+  - `src/liveTracking.ts`: where a race's boats are now, for the live map. All viewers of a race share one stream from
+    Trackable, opened for the first and closed after the last. In memory, so it needs a single API process.
   - `src/routes/updater.ts`: desktop app updates, served from MinIO.
 - `apps/web`: Vite, React 19, TanStack Router/Query, shadcn, react-leaflet. `src/routeTree.gen.ts` is generated.
   - `routes/HRace`: handicap race control. `routes/PRace`: pursuit. `routes/SignOn`: club sign-on.
@@ -156,6 +158,17 @@ and desktop releases.
   buoys aren't listed as part of the course: the web shows one line on the map, and "Add Start Line" if it is missing.
 - Every map draws a race's course with `CourseLayer.tsx`. An activity's map gets its race from `activity.find` (`raceId`).
 - Buoys' trackers are left out of the sign-on list. A tracker can be on one buoy only.
+- **Live map** (`LiveRaceMap.tsx`): on the live results page and from a button on the race screens; not on Cast. Open to everyone
+  unless the club turns off `publicLiveMap`: then only people whose active club it is see it. SailViz uses the club's key, so the event needn't be public in Trackable. It sends positions by result id, only
+  while tracking runs, and nothing about the trackers. The replay still needs a login.
+- To stop a stream from Trackable, pass its signal to `trackableFor(orgId, { stream: signal })`. Node can lose a signal inside a
+  `Request`, which leaves the stream open.
+- **Tracker status** on the boat cards is only for whoever runs the race. Late after 6 missed reports (at least 30 s), lost
+  after 24 (at least 2 min), using the event's `positionRate`, which is set in Trackable (5 s by default).
+- **Before the start** trackers are silent, but the firmware answers a `status` request even with its GPS off. "Check
+  Trackers" asks each one, a second apart because they share a radio channel. No radio command turns the GPS on except
+  starting the event, which happens with the start sequence.
+- Whether a race is live is decided by `isRaceLive` (`lib/liveRace.ts`) everywhere. Abandoned races aren't.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
   Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a
   platform admin turns Trackable on for the club under `/admin/clubs`.

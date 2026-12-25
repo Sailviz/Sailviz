@@ -46,16 +46,48 @@ export function isKeyRejected(error: unknown): boolean {
   );
 }
 
-export function trackableClient(apiKey: string): TrackableClient {
+// A stream stays open for the whole race, so only connecting has a time limit.
+// `signal` ends it. It's passed separately because Node can lose the signal
+// inside a Request (garbage collection), which would leave the stream open.
+async function openStream(
+  request: Request,
+  init: RequestInit,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const stop = new AbortController();
+  signal.addEventListener("abort", () => stop.abort(signal.reason), {
+    once: true,
+  });
+  const limit = setTimeout(
+    () => stop.abort(new Error("Trackable didn't answer in time")),
+    TIMEOUT_MS,
+  );
+  try {
+    return await fetch(request, {
+      ...init,
+      signal: stop.signal,
+    });
+  } finally {
+    clearTimeout(limit);
+  }
+}
+
+export function trackableClient(
+  apiKey: string,
+  { stream }: { stream?: AbortSignal } = {},
+): TrackableClient {
   return createORPCClient(
     new RPCLink({
       url: TRACKABLE_URL,
       headers: { "x-api-key": apiKey },
       fetch: (request, init) =>
-        fetch(request, {
-          ...init,
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        }),
+        stream
+          ? openStream(request, init, stream)
+          : fetch(request, {
+              ...init,
+              signal: AbortSignal.timeout(TIMEOUT_MS),
+            }),
       interceptors: [
         async ({ next }) => {
           try {
@@ -74,15 +106,22 @@ export async function trackableConnection(orgId: string) {
   const [orgData, connection] = await Promise.all([
     prisma.orgData.findUnique({
       where: { organizationId: orgId },
-      select: { trackableEnabled: true },
+      select: { trackableEnabled: true, publicLiveMap: true },
     }),
     prisma.trackableConnection.findUnique({ where: { orgId } }),
   ]);
-  return { enabled: orgData?.trackableEnabled ?? false, connection };
+  return {
+    enabled: orgData?.trackableEnabled ?? false,
+    publicLiveMap: orgData?.publicLiveMap ?? false,
+    connection,
+  };
 }
 
 // Trackable as this club, or an error if the club isn't set up for it.
-export async function trackableFor(orgId: string): Promise<TrackableClient> {
+export async function trackableFor(
+  orgId: string,
+  options?: { stream?: AbortSignal },
+): Promise<TrackableClient> {
   const { enabled, connection } = await trackableConnection(orgId);
   if (!enabled) {
     throw new ORPCError("FORBIDDEN", {
@@ -94,5 +133,5 @@ export async function trackableFor(orgId: string): Promise<TrackableClient> {
       message: "This club hasn't added its Trackable API key",
     });
   }
-  return trackableClient(connection.apiKey);
+  return trackableClient(connection.apiKey, options);
 }

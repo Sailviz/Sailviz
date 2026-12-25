@@ -1,8 +1,10 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import LiveFleetResultsTable from '@components/tables/LiveFleetResultsTable'
 import RaceTimer from '@components/HRaceTimer'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
+import { isRaceLive } from '@lib/liveRace'
+import LiveRaceMap from '@components/layout/LiveRaceMap'
 import * as Types from '@sailviz/types'
 
 enum pageModes {
@@ -32,34 +34,6 @@ const LiveResultsViewPage = ({ orgName }: { orgName: string }) => {
 
     var [mode, setMode] = useState<pageModes>(pageModes.notLive)
 
-    const checkActive = useCallback((race: Types.RaceType) => {
-        if (!race.fleets || race.fleets.length === 0) {
-            console.error('no fleets found')
-            return false
-        }
-
-        if (race.Type == 'Handicap') {
-            //if any fleets have been started
-            if (race.fleets!.some(fleet => fleet.startTime != 0)) {
-                //race has started, check if all boats have finished
-                return !race
-                    .fleets!.flatMap(fleet => fleet.results)
-                    .every(result => {
-                        if (result!.finishTime != 0 || result!.resultCode != '') {
-                            return true
-                        }
-                    })
-            }
-        } else if (race.Type == 'Pursuit') {
-            //if any fleets have been started
-            if (race.fleets!.some(fleet => fleet.startTime != 0)) {
-                //this returns true if the race is still running, and false if the race has finished.
-                return race.fleets[0]!.startTime + race.series?.settings.pursuitLength * 60 > Math.floor(new Date().getTime() / 1000)
-            }
-        }
-        return false
-    }, [])
-
     const findActiveRace = async () => {
         let activeFlag = false
 
@@ -75,7 +49,7 @@ const LiveResultsViewPage = ({ orgName }: { orgName: string }) => {
         for (const race of races) {
             const updatedRace = await findRaceMutation.mutateAsync({ raceId: race.id })
 
-            if (checkActive(updatedRace)) {
+            if (isRaceLive(updatedRace)) {
                 setMode(pageModes.live)
                 setActiveRace(updatedRace)
 
@@ -114,6 +88,9 @@ const LiveResultsViewPage = ({ orgName }: { orgName: string }) => {
                                         onWarning={null}
                                         reset={false}
                                     />
+                                </div>
+                                <div className='mx-6'>
+                                    <LiveRaceMap key={activeRace.id} raceId={activeRace.id} className='h-[50vh]' hideUntracked />
                                 </div>
                                 {activeRace.fleets.map(fleet => (
                                     <div className='m-6'>

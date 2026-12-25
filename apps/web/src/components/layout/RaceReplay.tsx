@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
-import L from 'leaflet'
+import { MapContainer, Polyline, TileLayer } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize, Pause, Play, Radio, RefreshCw, Satellite } from 'lucide-react'
 import { orpcClient } from '@lib/orpc'
-import { boatAt, raceClock, trackBetween, type LatLon } from '@lib/raceReplay'
+import { boatColor, raceClock, trackBetween, type LatLon } from '@lib/raceReplay'
 import type { Position } from '@sailviz/types'
 import { Button } from '@components/ui/button'
+import { BoatMarker, FitOnce } from './BoatMarker'
 import { CourseLayer } from './CourseLayer'
 
 const PRE_START = 5 * 60_000 // how far the slider goes back before the gun
-const TAIL = 60_000 // how much of each boat's track is drawn behind it
 const TICK = 100
 const SPEEDS = [1, 2, 4, 8, 16, 32]
 
@@ -37,48 +36,6 @@ export function raceTracksQuery(raceId: string, enabled = true) {
         staleTime: 60_000,
         retry: false
     })
-}
-
-function boatIcon(color: string, heading: number, highlighted: boolean, faded: boolean) {
-    const size = highlighted ? 34 : 24
-    return L.divIcon({
-        html: `<svg width="${size}" height="${size}" viewBox="-24 -24 48 48" style="transform:rotate(${heading}deg);opacity:${faded ? 0.4 : 1}" xmlns="http://www.w3.org/2000/svg">
-            <path d="M0 -23 C6 -13 8.5 0 7 22 L-7 22 C-8.5 0 -6 -13 0 -23 Z" fill="${color}" stroke="${highlighted ? 'black' : 'white'}" stroke-width="3" stroke-linejoin="round"/>
-        </svg>`,
-        className: '',
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2]
-    })
-}
-
-function BoatMarker({ boat, time, highlighted }: { boat: ReplayBoat; time: number; highlighted: boolean }) {
-    const state = boatAt(boat.positions, time)
-    const heading = Math.round((state?.heading ?? 0) / 5) * 5
-    const stale = state?.stale ?? false
-    const icon = useMemo(() => boatIcon(boat.color, heading, highlighted, stale), [boat.color, heading, highlighted, stale])
-    if (!state) return null
-    return (
-        <>
-            <Polyline positions={trackBetween(boat.positions, time - TAIL, time)} pathOptions={{ color: boat.color, weight: highlighted ? 5 : 3 }} />
-            <Marker position={state.position} icon={icon} zIndexOffset={highlighted ? 1000 : 0}>
-                <Tooltip permanent direction='right' offset={[12, 0]} className={highlighted ? 'font-bold' : ''}>
-                    {boat.sailNumber}
-                </Tooltip>
-            </Marker>
-        </>
-    )
-}
-
-/** Zooms to the tracks once, when they first load. */
-function FitOnce({ points }: { points: LatLon[] }) {
-    const map = useMap()
-    const done = useRef(false)
-    useEffect(() => {
-        if (done.current || points.length === 0) return
-        done.current = true
-        map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 17 })
-    }, [points, map])
-    return null
 }
 
 function problem(tracks: { status: string | null; boats: unknown[] }, hasPositions: boolean): string | null {
@@ -110,8 +67,7 @@ export default function RaceReplay({ raceId, resultId }: { raceId: string; resul
                 id: boat.resultId,
                 name: entries.get(boat.resultId)?.Helm ?? '',
                 sailNumber: sailNumber(boat),
-                // Steps of the golden angle keep neighbouring colours apart, however many there are.
-                color: `hsl(${Math.round(i * 137.5) % 360} 85% 42%)`,
+                color: boatColor(i),
                 highres: boat.highres,
                 positions: boat.positions
             }

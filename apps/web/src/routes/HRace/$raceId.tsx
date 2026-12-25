@@ -19,6 +19,8 @@ import { useRaceTracking } from '@hooks/use-race-tracking'
 import { useAbandonRace } from '@hooks/use-abandon-race'
 import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
 import { TrackableWarning } from '@components/TrackableWarning'
+import { RaceTrackingBar } from '@components/layout/race/RaceTrackingBar'
+import { useTrackers } from '@hooks/use-trackers'
 import RecallDialog, { RecallType } from '@components/layout/dashboard/RecallModal'
 import { FlagIcon } from 'lucide-react'
 
@@ -115,6 +117,7 @@ function Page() {
 
     const tracking = useRaceTracking(race, club)
     const abandonRace = useAbandonRace(raceId)
+    const trackers = useTrackers(race)
 
     const startSequence = async () => {
         //start the timer
@@ -719,6 +722,7 @@ function Page() {
                     </div>
                     <div className=' text-4xl font-bold px-1 cursor-pointer'>SailViz </div>
                 </div>
+                <RaceTrackingBar raceId={raceId} tracking={trackers} />
             </nav>
             <TrackableWarning />
             <main className='flex items-stretch w-full h-full'>
@@ -872,6 +876,7 @@ function Page() {
                                             lapBoat={lapBoat}
                                             finishBoat={finishBoat}
                                             showRetireModal={showRetireModal}
+                                            tracker={trackers.trackers.get(result.id)}
                                         />
                                     )
                                 })}
