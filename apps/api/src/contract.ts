@@ -646,6 +646,18 @@ export const ORPCcontract = {
           ),
         }),
       ),
+      // Turns the logs Trackable has into the sailors' activities. Normally done
+      // when Trackable says one has arrived; this is for when that is missed.
+      fetchTracks: oc.input(z.object({ raceId: z.string() })).output(
+        z.object({
+          tracked: z.number(),
+          highres: z.number(),
+          // Sail numbers of the boats whose logs haven't arrived.
+          missing: z.array(z.string()),
+          // Activities that were added or changed.
+          updated: z.number(),
+        }),
+      ),
       // Where the boats are now. Open to everyone, as the results are, unless
       // the club keeps its live maps to its members; then others are told the
       // race isn't tracked. Ends when tracking does.

@@ -126,20 +126,25 @@ function calculateDistanceAndSpeed(points: Types.Position[]): {
     );
   }
 
-  // Max 5-second sustained speed
-  for (let start = 0; start < points.length - 5; start++) {
-    const end = start + 5;
-
-    let windowDistance = 0;
-
-    for (let i = start + 1; i <= end; i++) {
-      windowDistance += haversine(
-        points[i - 1].lat,
-        points[i - 1].lon,
-        points[i].lat,
-        points[i].lon,
-      );
+  // Max speed kept up for at least 5 seconds, however many points that is
+  let end = 0;
+  let windowDistance = 0;
+  const step = (i: number) =>
+    haversine(
+      points[i - 1].lat,
+      points[i - 1].lon,
+      points[i].lat,
+      points[i].lon,
+    );
+  for (let start = 0; start < points.length; start++) {
+    if (start > 0) windowDistance -= step(start);
+    while (
+      end < points.length - 1 &&
+      points[end].timestamp - points[start].timestamp < 5000
+    ) {
+      windowDistance += step(++end);
     }
+    if (points[end].timestamp - points[start].timestamp < 5000) break;
 
     const dt = (points[end].timestamp - points[start].timestamp) / 1000;
 

@@ -9,6 +9,7 @@ import * as config from "./config";
 import { auth } from "@sailviz/auth/auth";
 import { generateServer } from "./ws";
 import { registerUpdaterRoutes } from "./routes/updater";
+import { registerTrackableWebhook } from "./trackableWebhook";
 
 // import { analysisQueue } from "@sailviz/queue";
 // import { ExpressAdapter } from "@bull-board/express";
@@ -41,6 +42,7 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 // // Mount BEFORE RPC catch-all
 // app.use("/admin/queues", serverAdapter.getRouter());
 
+registerTrackableWebhook(app);
 // parse JSON bodies (oRPC may expect JSON payloads)
 app.use(express.json());
 registerUpdaterRoutes(app);

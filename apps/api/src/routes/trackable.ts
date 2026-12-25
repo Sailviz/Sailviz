@@ -11,6 +11,8 @@ import {
   type AuthInfo,
 } from "../orpc";
 import { assertCanRunRace, findRaceAccess } from "../raceAccess";
+import { importRaceTracks } from "../raceActivities";
+import { ensureWebhook, removeWebhook } from "../trackableWebhook";
 import { endPublicViews, watchRace } from "../liveTracking";
 import {
   wakeRaceTrackers,
@@ -104,17 +106,20 @@ export const trackable_connection_save =
       // The same length as Trackable shows in its own list of keys.
       keyStart: input.apiKey.slice(0, 10),
     };
+    await removeWebhook(orgId);
     const saved = await prisma.trackableConnection.upsert({
       where: { orgId },
       create: { orgId, ...data },
-      update: data,
+      update: { ...data, webhookId: null, webhookSecret: null },
     });
+    void ensureWebhook(orgId);
     return { enabled, keyStart: saved.keyStart, updatedAt: saved.updatedAt };
   });
 
 export const trackable_connection_remove =
   authed.trackable.connection.remove.handler(async ({ context }) => {
     const orgId = requireOrgOwner(context.auth);
+    await removeWebhook(orgId);
     await prisma.trackableConnection.deleteMany({ where: { orgId } });
   });
 
@@ -199,6 +204,14 @@ export const trackable_event_stop = authed.trackable.event.stop.handler(
 export const trackable_event_tracks = authed.trackable.event.tracks.handler(
   ({ input }) => findRaceTracks(input.raceId),
 );
+
+export const trackable_event_fetchTracks =
+  authed.trackable.event.fetchTracks.handler(async ({ input, context }) => {
+    const race = await findOwnRace(context.auth, input.raceId);
+    // Being pressed may mean that the webhook is missing.
+    void ensureWebhook(race.series.orgId);
+    return importRaceTracks(input.raceId);
+  });
 
 export const trackable_event_live = base.trackable.event.live.handler(
   async function* ({ input, context, signal }) {

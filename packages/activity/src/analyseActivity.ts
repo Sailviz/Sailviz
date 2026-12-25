@@ -35,10 +35,6 @@ async function parseGPX(buffer: Buffer): Promise<Types.Position[]> {
         const lat = parseFloat(p.lat);
         const lon = parseFloat(p.lon);
         const timestamp = Math.floor(new Date(p.time).getTime());
-        console.log(`Parsing GPX point: time=${p.time}`);
-        console.log(
-          `Parsed GPX point: lat=${lat}, lon=${lon}, timestamp=${timestamp}`,
-        );
 
         points.push({ lat, lon, timestamp });
       }

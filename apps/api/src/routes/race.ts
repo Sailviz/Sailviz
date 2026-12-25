@@ -6,6 +6,7 @@ import { assertCanRunRace, findRaceAccess, isDemoSeries } from "../raceAccess";
 import { atRacePosition, defaultCourse, positionForRace } from "../course";
 import { updateBuoyPositions } from "../buoyTracking";
 import { createEventForNewRace, stopRaceEvent } from "../raceTracking";
+import { ensureWebhook } from "../trackableWebhook";
 import * as Types from "@sailviz/types";
 
 export async function findTodaysRace(orgId: string) {
@@ -511,7 +512,10 @@ export const race_create = authed.race.create.handler(
       }),
     );
 
-    if (!isDemo) await createEventForNewRace(newRace.id, series.orgId);
+    if (!isDemo) {
+      await createEventForNewRace(newRace.id, series.orgId);
+      void ensureWebhook(series.orgId);
+    }
 
     const race = await findRace(newRace.id);
     console.log(race);

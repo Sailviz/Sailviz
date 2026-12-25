@@ -51,6 +51,8 @@ file, then the code.
     step, and gets their tracks for the replay (`components/layout/RaceReplay.tsx`).
   - `src/buoyTracking.ts`: asks moveable buoys' trackers where they are and saves it. `src/course.ts`: keeps a race's
     own copy of its buoys' positions once it has started.
+  - `src/raceActivities.ts`: turns uploaded tracker logs into activities. `src/trackableWebhook.ts`: hears about them.
+    `src/activityTrack.ts`: where an activity's track is stored.
   - `src/liveTracking.ts`: where a race's boats are now, for the live map. All viewers of a race share one stream from
     Trackable, opened for the first and closed after the last. In memory, so it needs a single API process.
   - `src/routes/updater.ts`: desktop app updates, served from MinIO.
@@ -142,8 +144,18 @@ and desktop releases.
   off). It can change until the race starts. The entry is always saved; `trackingError` says what Trackable refused.
 - `result.update` runs for every finish, so it only calls Trackable when the helm, sail number, tracker or race changed.
 - **Race replay:** all tracked boats on one clock, opening at the first gun and going back 5 minutes. Each boat uses its
-  high-res log, or its live points without one, and an icon shows which. High-res is thinned to a point a second. Boats
+  high-res log, or its live points without one, and an icon shows which. Every logged point is sent. Boats
   with only an uploaded activity open their own map; putting them in the replay belongs to the high-res step.
+- **High-res logs become activities** (`raceActivities.ts`), for entries with a SailViz user. A sailor's own upload is kept. Each
+  version of a log is a new GPX file named by its content (`…-tracker-<hash>.gpx`), so nothing is overwritten and a repeat
+  changes nothing. Live points are never analysed: 5 seconds apart is too far for tacks and roundings.
+- **No tracker data is thrown away.** The tracker logs one row for each GPS measurement, two a second, with the time it was made, and
+  SailViz uses all of them. `withPosition` only leaves out 0,0 rows, from when the GPS had no position. Logs from firmware before
+  this was fixed (December 2026) repeat positions at new times, so their distances and speeds are too high: update the tracker, don't
+  filter here. Analysis must go by time, never by number of points.
+- **Trackable's webhook** (`trackableWebhook.ts`): one per club, made with its key when the key is saved or a race is added, and made
+  again if it was removed. It isn't made from a development computer, which Trackable can't reach. "Fetch High-Res Tracks" on the
+  race's page does the same by hand. It doesn't ask trackers to upload: they keep trying by themselves until it works.
 - **Abandoned races** keep their entries and laps, are left out of the series results, and can't be run again: add a new
   race.
 - **Buoy positions** only change when someone presses the button on the race's page, never by themselves at the start: the
@@ -167,7 +179,7 @@ and desktop releases.
   after 24 (at least 2 min), using the event's `positionRate`, which is set in Trackable (5 s by default).
 - **Before the start** trackers are asleep and silent. "Wake Up Trackers" on the race screens turns on the GPS of the boats' and
   moveable buoys' trackers (`wakeTrackers.ts`), a second apart because they share a radio channel. They answer with their
-  status, and go back to sleep by themselves after 30 minutes unless the race starts. It is only sent when someone presses a
+  status, and go back to sleep by themselves after 30 minutes unless the race starts. Waking interrupts an upload, which resumes when they do. It is only sent when someone presses a
   button, so opening a page never uses up batteries.
 - Whether a race is live is decided by `isRaceLive` (`lib/liveRace.ts`) everywhere. Abandoned races aren't.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.

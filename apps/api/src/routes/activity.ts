@@ -1,24 +1,19 @@
 import { ORPCError } from "@orpc/server";
 import * as config from "../config";
 import { authed, type AuthInfo } from "../orpc";
-import { Client as MinioClient } from "minio";
 import prisma, { Prisma } from "@sailviz/db";
 import { XMLParser } from "fast-xml-parser";
-import { Point } from "@influxdata/influxdb-client";
-import { influxQuery, influxWrite } from "./../influx";
+import { influxQuery } from "./../influx";
+import {
+  gpxKey,
+  minioClient,
+  queueAnalysis,
+  writePositions,
+} from "../activityTrack";
 import * as Types from "@sailviz/types";
 import { analysisQueue, getAnalysisQueueEvents } from "@sailviz/queue";
 
 const ANALYSE_TIMEOUT_MS = 60_000;
-
-const minioClient = new MinioClient({
-  endPoint: config.MINIO_ENDPOINT as string,
-  useSSL: true,
-  accessKey:
-    (config.MINIO_ACCESS_KEY as string) || process.env.MINIO_ACCESS_KEY || "",
-  secretKey:
-    (config.MINIO_SECRET_KEY as string) || process.env.MINIO_SECRET_KEY || "",
-});
 
 // The activity, if it's the caller's own. Only its owner can change it.
 async function findOwnActivity(auth: AuthInfo, activityId: string) {
@@ -29,12 +24,6 @@ async function findOwnActivity(auth: AuthInfo, activityId: string) {
     throw new ORPCError("NOT_FOUND", { message: "Activity not found" });
   }
   return activity;
-}
-
-// Where an activity's GPX is stored. Never taken from the request, which could
-// name someone else's file.
-function gpxKey(activity: { id: string; userId: string }) {
-  return `activity/${activity.userId}/${activity.id}`;
 }
 
 export const activity_createUploadUrl = authed.activity.createUploadUrl.handler(
@@ -84,16 +73,7 @@ export const activity_saveMetadata = authed.activity.saveMetadata.handler(
       lon: parseFloat(pt.lon),
     }));
 
-    for (const row of rows) {
-      const timestamp_ms = new Date(row.timestamp);
-
-      const point = new Point("position")
-        .tag("activityId", input.activityId)
-        .stringField("pos", `{"lat":${row.lat},"lon":${row.lon}}`)
-        .timestamp(timestamp_ms);
-      influxWrite.writePoint(point);
-    }
-    await influxWrite.flush();
+    await writePositions(input.activityId, rows);
 
     const startTime = rows[0].timestamp / 1000;
     const endTime = rows[rows.length - 1].timestamp / 1000;
@@ -121,13 +101,7 @@ export const activity_saveMetadata = authed.activity.saveMetadata.handler(
       },
     });
 
-    await analysisQueue.add(
-      "analyseActivity",
-      {
-        activityId: activity.id,
-      },
-      { delay: 2000 },
-    ); // Delay the job to ensure the data is fully written to database
+    await queueAnalysis(activity.id);
 
     return activity;
   },

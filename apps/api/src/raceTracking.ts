@@ -123,25 +123,24 @@ interface Position {
   timestamp: number;
 }
 
-// High-res logs hold several points a second, more than a replay can show.
-function onePerSecond(positions: Position[]): Position[] {
-  let second = NaN;
-  return positions.filter(({ timestamp }) => {
-    const previous = second;
-    second = Math.floor(timestamp / 1000);
-    return second !== previous;
-  });
+// Every measurement is used, twice a second. A log's 0,0 rows only have its other
+// sensors, from when the GPS didn't know where it was.
+export function withPosition(positions: Position[]): Position[] {
+  return positions
+    .filter(({ lat, lon }) => lat !== 0 || lon !== 0)
+    .map(({ lat, lon, timestamp }) => ({ lat, lon, timestamp }));
 }
 
 // The best track there is for one boat: its high-res log, with the live points
 // from before and after it in case only part of the log was uploaded.
-function bestTrack(live: Position[], highres: Position[]): Position[] {
+function bestTrack(live: Position[], log: Position[]): Position[] {
+  const highres = withPosition(log);
   if (highres.length === 0) return live;
   const from = highres[0].timestamp;
   const to = highres[highres.length - 1].timestamp;
   return [
     ...live.filter((p) => p.timestamp < from),
-    ...onePerSecond(highres),
+    ...highres,
     ...live.filter((p) => p.timestamp > to),
   ];
 }

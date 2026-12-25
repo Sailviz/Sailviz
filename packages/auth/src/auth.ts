@@ -11,6 +11,9 @@ import {
 import * as config from "./config.js";
 import { myPlugin } from "./plugin.js";
 
+// Where this API is reached from outside.
+export const API_URL = config.BASE_URL as string;
+
 export const auth = betterAuth({
   trustedOrigins: [
     "http://localhost:3000",

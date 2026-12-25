@@ -17,6 +17,7 @@ import type { RaceType } from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
 import { RaceEventBanner } from '@components/RaceEventBanner'
 import { RaceReplayButton } from '@components/layout/RaceReplayButton'
+import { FetchTracksButton } from '@components/layout/FetchTracksButton'
 import CourseEntry from '@components/layout/CourseEntry'
 import PageContainer from '@components/layout/page-container'
 
@@ -219,6 +220,7 @@ function Page() {
                             </Link>
                             {userHasPermission(session.user, AVAILABLE_PERMISSIONS.UploadEntires) ? <EntryFileUpload raceId={race.id} /> : <></>}
                             {userHasPermission(session.user, AVAILABLE_PERMISSIONS.DownloadResults) ? <Button onClick={downloadResults}>Download Results</Button> : <></>}
+                            <FetchTracksButton race={race} />
                         </div>
                     </div>
                     <div className='py-4 w-full hidden md:block'>
