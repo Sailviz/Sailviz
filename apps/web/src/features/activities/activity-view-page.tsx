@@ -112,7 +112,7 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
                 </div>
                 {isOwner && <UploadGPX />}
                 <Separator />
-                <ActivityMap raceId={null} windowHeight={600} activityId={activityId} selection={selection} canEditMarks={isOwner} />
+                <ActivityMap windowHeight={600} activityId={activityId} selection={selection} canEditMarks={isOwner} />
             </div>
             {isOwner && (
                 <Button onClick={analyseActivity} disabled={analyseActivityMutation.isPending}>

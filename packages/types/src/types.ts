@@ -373,6 +373,7 @@ export const ActivitySchema = z.object({
   description: z.string(),
   // Marks the user placed or adjusted (JSON, ActivityMark[]); null = use the race's or inferred marks
   courseMarks: z.any().optional(),
+  raceId: z.string().nullable().optional(), // the race it was sailed in; only sent when finding one activity
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 

@@ -1,13 +1,14 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize, Pause, Play, Radio, RefreshCw, Satellite } from 'lucide-react'
 import { orpcClient } from '@lib/orpc'
 import { boatAt, raceClock, trackBetween, type LatLon } from '@lib/raceReplay'
-import type { CourseBuoyType, Position } from '@sailviz/types'
+import type { Position } from '@sailviz/types'
 import { Button } from '@components/ui/button'
+import { CourseLayer } from './CourseLayer'
 
 const PRE_START = 5 * 60_000 // how far the slider goes back before the gun
 const TAIL = 60_000 // how much of each boat's track is drawn behind it
@@ -64,29 +65,6 @@ function BoatMarker({ boat, time, highlighted }: { boat: ReplayBoat; time: numbe
                     {boat.sailNumber}
                 </Tooltip>
             </Marker>
-        </>
-    )
-}
-
-function Course({ marks }: { marks: CourseBuoyType[] }) {
-    const course = [...marks].sort((a, b) => a.order - b.order)
-    const points = course.map((mark): LatLon => [mark.buoy.lat, mark.buoy.lon])
-    return (
-        <>
-            {course.some(mark => mark.order !== 0) && (
-                <Polyline positions={[...points, points[0]]} pathOptions={{ color: 'blue', weight: 2, dashArray: '6 6', opacity: 0.6 }} />
-            )}
-            {course.map((mark, i) => (
-                <Fragment key={mark.id}>
-                    <CircleMarker
-                        center={points[i]}
-                        radius={7}
-                        pathOptions={{ color: 'white', weight: 2, fillColor: mark.buoy.isStartLine ? 'green' : 'orange', fillOpacity: 1 }}
-                    >
-                        <Tooltip>{mark.buoy.name}</Tooltip>
-                    </CircleMarker>
-                </Fragment>
-            ))}
         </>
     )
 }
@@ -198,7 +176,8 @@ export default function RaceReplay({ raceId, resultId }: { raceId: string; resul
                             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                             url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
                         />
-                        <Course marks={race.courseBuoys ?? []} />
+                        {/* Labels would hide among the boats' sail numbers */}
+                        <CourseLayer marks={race.courseBuoys ?? []} labels={false} />
                         {focus && (
                             <Polyline key={focus.id} positions={trackBetween(focus.positions, start, end)} pathOptions={{ color: focus.color, weight: 2, opacity: 0.4 }} />
                         )}

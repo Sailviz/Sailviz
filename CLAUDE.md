@@ -154,6 +154,7 @@ and desktop releases.
 - **Every new race's course begins with the club's start line**, if exactly two of its buoys are marked "Start line"
   (`defaultCourse`). Copying a course without a line keeps the race's own. The line's
   buoys aren't listed as part of the course: the web shows one line on the map, and "Add Start Line" if it is missing.
+- Every map draws a race's course with `CourseLayer.tsx`. An activity's map gets its race from `activity.find` (`raceId`).
 - Buoys' trackers are left out of the sign-on list. A tracker can be on one buoy only.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
   Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a

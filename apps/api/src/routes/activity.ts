@@ -195,6 +195,7 @@ export const activity_find = authed.activity.find.handler(async ({ input }) => {
     include: {
       activityAnalysis: true,
       user: true,
+      result: { select: { fleet: { select: { raceId: true } } } },
       likes: {
         include: {
           user: true,
@@ -205,7 +206,8 @@ export const activity_find = authed.activity.find.handler(async ({ input }) => {
   if (!activity) {
     throw new ORPCError("NOT_FOUND");
   }
-  return activity;
+  const { result, ...found } = activity;
+  return { ...found, raceId: result?.fleet?.raceId ?? null };
 });
 
 export const activity_update = authed.activity.update.handler(

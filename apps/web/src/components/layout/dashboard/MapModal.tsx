@@ -25,7 +25,7 @@ export default function MapDialog({ open, result, onClose }: { open: boolean; re
         <Dialog open={open} onOpenChange={onClose}>
             <DialogContent className={showUpload ? 'max-w-8/12' : 'max-w-full md:max-w-10/12'}>
                 {showUpload ? (
-                    <ActivityMap raceId={raceId} windowHeight={600} activityId={activityId} />
+                    <ActivityMap windowHeight={600} activityId={activityId} />
                 ) : (
                     <>
                         <DialogHeader>

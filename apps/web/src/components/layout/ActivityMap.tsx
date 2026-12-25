@@ -1,12 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { orpcClient } from '@lib/orpc'
-import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
-import { Icon, type LatLngExpression } from 'leaflet'
+import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { type LatLngExpression } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import L from 'leaflet'
 import * as Types from '@sailviz/types'
 import { lapColor, lapKey, lapsOf, type TrackSelection } from '@lib/activityLaps'
+import { bearing, CourseLayer } from './CourseLayer'
 import { CourseMarksLayer, CourseMarksToolbar } from './CourseMarks'
 
 type TailLength = 'full' | number
@@ -72,13 +73,11 @@ function windAt(wind: Types.WindSample[], t: number, fallback: number): number {
 }
 
 export default function ActivityMap({
-    raceId,
     windowHeight,
     activityId,
     selection = null,
     canEditMarks = false
 }: {
-    raceId: string | null
     windowHeight: number
     activityId: string
     /** A lap or leg to highlight, zoom to and move playback to. */
@@ -88,10 +87,10 @@ export default function ActivityMap({
 }) {
     const ZOOM_LEVEL = 9
 
-    const race = useQuery({ ...orpcClient.race.find.queryOptions({ input: { raceId: raceId! } }), enabled: !!raceId }).data
-
     const getActivityPositionsMutation = useMutation(orpcClient.activity.positions.mutationOptions())
     const { data: activity } = useQuery(orpcClient.activity.find.queryOptions({ input: { activityId } }))
+    const raceId = activity?.raceId
+    const { data: race } = useQuery(orpcClient.race.find.queryOptions({ input: { raceId: raceId ?? '' }, enabled: !!raceId }))
     const [activityData, setActivityData] = useState<Types.Activity>({} as Types.Activity)
     const [currentPosition, setCurrentPosition] = useState<LatLngExpression | null>(null)
     const [isPlaying, setIsPlaying] = useState(false)
@@ -207,19 +206,6 @@ export default function ActivityMap({
 
         return null
     }
-
-    const bearing = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-        const toRad = (d: number) => (d * Math.PI) / 180
-        const toDeg = (r: number) => (r * 180) / Math.PI
-        const φ1 = toRad(lat1)
-        const φ2 = toRad(lat2)
-        const Δλ = toRad(lon2 - lon1)
-        const y = Math.sin(Δλ) * Math.cos(φ2)
-        const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
-        return (toDeg(Math.atan2(y, x)) + 360) % 360
-    }
-
-    const markerIcon = new Icon({ iconUrl: '/marker-icon.png', iconSize: [25, 41], iconAnchor: [13, 41] })
 
     const track = activityData.position ?? null
 
@@ -483,8 +469,8 @@ export default function ActivityMap({
                             </>
                         )
                     })()}
-                {/* The race's own marks are drawn with the course below when a race is given */}
-                {!(marksSource === 'race' && raceId) && (
+                {/* The race's own marks are drawn with its course below */}
+                {!(marksSource === 'race' && race) && (
                     <CourseMarksLayer marks={marks} source={marksSource} editing={editingMarks} onChange={setEditingMarks} />
                 )}
                 {tailSegments.map((seg, i) => (
@@ -504,82 +490,7 @@ export default function ActivityMap({
                     </CircleMarker>
                 ))}
                 {currentPosition && <Marker position={currentPosition} icon={boatIcon} interactive={false} zIndexOffset={1000} />}
-                {race?.courseBuoys?.flatMap(waypoint => {
-                    if (!waypoint.buoy.isStartLine) {
-                        return (
-                            <Fragment key={waypoint.id}>
-                                <Circle center={[waypoint.buoy.lat, waypoint.buoy.lon]} radius={10} />
-                            </Fragment>
-                        )
-                    } else {
-                        return (
-                            <Fragment key={waypoint.id}>
-                                <Marker position={[waypoint.buoy.lat, waypoint.buoy.lon]} icon={markerIcon} />
-                                <Marker position={[waypoint.buoy.lat ? waypoint.buoy.lat : 0, waypoint.buoy.lon ? waypoint.buoy.lon : 0]} icon={markerIcon} />
-                                <Polyline
-                                    positions={[
-                                        [waypoint.buoy.lat, waypoint.buoy.lon],
-                                        [waypoint.buoy.lat ? waypoint.buoy.lat : 0, waypoint.buoy.lon ? waypoint.buoy.lon : 0]
-                                    ]}
-                                    color='red'
-                                />
-                            </Fragment>
-                        )
-                    }
-                })}
-                {race?.courseBuoys?.some(w => w.order !== 0) && race.courseBuoys.length >= 2 && (
-                    <>
-                        {race.courseBuoys.slice(0, -1).map((from, i) => {
-                            let positions: [number, number][]
-                            const to = race.courseBuoys![i + 1]
-                            positions = [
-                                [from.buoy.lat, from.buoy.lon],
-                                [to.buoy.lat, to.buoy.lon]
-                            ]
-
-                            const mid: [number, number] = [(positions[0][0] + positions[1][0]) / 2, (positions[0][1] + positions[1][1]) / 2]
-                            const angle = bearing(positions[0][0], positions[0][1], positions[1][0], positions[1][1]) - 90
-                            const arrowIcon = L.divIcon({
-                                html: `<div style="display:inline-block; transform: rotate(${angle}deg); font-size:18px; line-height:1;">➤</div>`,
-                                className: '',
-                                iconSize: [20, 20],
-                                iconAnchor: [10, 10]
-                            })
-                            return (
-                                <Fragment key={`seg-${from.id}-${to.id}`}>
-                                    <Polyline positions={positions} color='blue' weight={2} />
-                                    <Marker position={mid} icon={arrowIcon} interactive={false} />
-                                </Fragment>
-                            )
-                        })}
-                        {race.courseBuoys.length >= 2 &&
-                            (() => {
-                                const first = race.courseBuoys[0]
-                                const last = race.courseBuoys[race.courseBuoys.length - 1]
-                                let positions: [number, number][]
-
-                                positions = [
-                                    [last.buoy.lat, last.buoy.lon],
-                                    [first.buoy.lat, first.buoy.lon]
-                                ]
-
-                                const mid: [number, number] = [(positions[0][0] + positions[1][0]) / 2, (positions[0][1] + positions[1][1]) / 2]
-                                const angle = bearing(positions[0][0], positions[0][1], positions[1][0], positions[1][1]) - 90
-                                const arrowIcon = L.divIcon({
-                                    html: `<div style="display:inline-block; transform: rotate(${angle}deg); font-size:18px; line-height:1;">➤</div>`,
-                                    className: '',
-                                    iconSize: [20, 20],
-                                    iconAnchor: [10, 10]
-                                })
-                                return (
-                                    <Fragment key={`seg-loop-${last.id}-${first.id}`}>
-                                        <Polyline positions={positions} color='blue' weight={2} />
-                                        <Marker position={mid} icon={arrowIcon} interactive={false} />
-                                    </Fragment>
-                                )
-                            })()}
-                    </>
-                )}
+                <CourseLayer marks={race?.courseBuoys ?? []} />
                 <FitBounds buoys={race?.courseBuoys?.map(m => m.buoy)} track={activityData.position} />
                 <FitToLap positions={selectedSegment?.positions ?? null} />
             </MapContainer>
