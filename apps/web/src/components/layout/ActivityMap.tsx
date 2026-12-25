@@ -183,7 +183,7 @@ export default function ActivityMap({
             if (boundsSet) return
             console.log('This ran')
             //use the track first
-            if (track != undefined) {
+            if (track != undefined && track.length > 0) {
                 const trackPoints = track.map(t => L.latLng(t.lat, t.lon))
                 const bounds = L.latLngBounds(trackPoints)
                 console.log('Bounds:', bounds)

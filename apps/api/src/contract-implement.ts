@@ -77,11 +77,10 @@ import {
   trackable_connection_save,
   trackable_device_list,
   trackable_event_create,
-  trackable_event_find,
   trackable_event_start,
   trackable_event_stop,
+  trackable_event_tracks,
   trackable_participant_find,
-  trackable_participant_positions,
   trackable_setEnabled,
   trackable_setWaitToStart,
   trackable_status,
@@ -310,13 +309,12 @@ export const mainRouter = base.router({
     setWaitToStart: trackable_setWaitToStart,
     participant: {
       find: trackable_participant_find,
-      positions: trackable_participant_positions,
     },
     event: {
       create: trackable_event_create,
       start: trackable_event_start,
       stop: trackable_event_stop,
-      find: trackable_event_find,
+      tracks: trackable_event_tracks,
     },
     device: {
       list: trackable_device_list,

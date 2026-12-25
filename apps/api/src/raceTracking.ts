@@ -122,6 +122,87 @@ async function findBlockingRaces(eventId: string, orgId: string) {
   return races.map((race) => ({ raceId: race.id, name: eventName(race) }));
 }
 
+interface Position {
+  lat: number;
+  lon: number;
+  timestamp: number;
+}
+
+// High-res logs hold several points a second, more than a replay can show.
+function onePerSecond(positions: Position[]): Position[] {
+  let second = NaN;
+  return positions.filter(({ timestamp }) => {
+    const previous = second;
+    second = Math.floor(timestamp / 1000);
+    return second !== previous;
+  });
+}
+
+// The best track there is for one boat: its high-res log, with the live points
+// from before and after it in case only part of the log was uploaded.
+function bestTrack(live: Position[], highres: Position[]): Position[] {
+  if (highres.length === 0) return live;
+  const from = highres[0].timestamp;
+  const to = highres[highres.length - 1].timestamp;
+  return [
+    ...live.filter((p) => p.timestamp < from),
+    ...onePerSecond(highres),
+    ...live.filter((p) => p.timestamp > to),
+  ];
+}
+
+// Every tracked boat's positions, for the replay.
+export async function findRaceTracks(raceId: string) {
+  const race = await prisma.race.findUnique({
+    where: { id: raceId },
+    select: {
+      trackableEventId: true,
+      series: { select: { orgId: true } },
+      fleets: {
+        select: {
+          results: {
+            where: { isDeleted: false },
+            select: { id: true, trackableParticipantId: true },
+          },
+        },
+      },
+    },
+  });
+  if (!race) throw new ORPCError("NOT_FOUND", { message: "Race not found" });
+  const eventId = race.trackableEventId;
+  if (!eventId) return { status: null, boats: [] };
+
+  const trackable = await trackableFor(race.series.orgId);
+  const { status } = await trackable.event.find({ eventId });
+  const [live, highres] =
+    status === "DRAFT"
+      ? [[], []]
+      : await Promise.all([
+          trackable.event.tracks({ eventId, highres: false }),
+          trackable.event.tracks({ eventId, highres: true }),
+        ]);
+  const byParticipant = (tracks: typeof live) =>
+    new Map(tracks.map((track) => [track.participantId, track.positions]));
+  const liveTracks = byParticipant(live);
+  const highresTracks = byParticipant(highres);
+
+  const boats = race.fleets
+    .flatMap((fleet) => fleet.results)
+    .flatMap(({ id, trackableParticipantId }) => {
+      if (!trackableParticipantId) return [];
+      const boatHighres = highresTracks.get(trackableParticipantId) ?? [];
+      return {
+        resultId: id,
+        highres: boatHighres.length > 0,
+        positions: bestTrack(
+          liveTracks.get(trackableParticipantId) ?? [],
+          boatHighres,
+        ),
+      };
+    });
+  return { status, boats };
+}
+
 // Returns why tracking couldn't be stopped, or null if it isn't running now.
 export async function stopRaceEvent(raceId: string): Promise<string | null> {
   const race = await findTrackedRace(raceId);

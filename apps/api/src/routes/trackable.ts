@@ -11,6 +11,7 @@ import {
 import { findRaceAccess } from "../raceAccess";
 import {
   createRaceEvent,
+  findRaceTracks,
   startRaceEvent,
   stopRaceEvent,
 } from "../raceTracking";
@@ -20,19 +21,6 @@ import {
   trackableConnection,
   trackableFor,
 } from "../trackable";
-
-// Trackable as the club whose race the event belongs to. Going through the race
-// means a user can only reach events that SailViz made, even without being a member.
-async function trackableForEvent(eventId: string) {
-  const race = await prisma.race.findFirst({
-    where: { trackableEventId: eventId },
-    select: { series: { select: { orgId: true } } },
-  });
-  if (!race) {
-    throw new ORPCError("NOT_FOUND", { message: "Event not found" });
-  }
-  return trackableFor(race.series.orgId);
-}
 
 async function trackableForParticipant(participantId: string) {
   // Results without a tracker can hold an empty id.
@@ -157,12 +145,6 @@ export const trackable_participant_find =
     return { ...participant, trackerId: participant.Device?.id ?? null };
   });
 
-export const trackable_participant_positions =
-  authed.trackable.participant.positions.handler(async ({ input }) => {
-    const trackable = await trackableForParticipant(input.participantId);
-    return trackable.participant.positions(input);
-  });
-
 // EVENTS
 
 // Any member of the club can run its races. Practice races aren't tracked.
@@ -198,11 +180,9 @@ export const trackable_event_stop = authed.trackable.event.stop.handler(
   },
 );
 
-export const trackable_event_find = authed.trackable.event.find.handler(
-  async ({ input }) => {
-    const trackable = await trackableForEvent(input.eventId);
-    return trackable.event.find(input);
-  },
+// GPS tracks are for anyone who is logged in.
+export const trackable_event_tracks = authed.trackable.event.tracks.handler(
+  ({ input }) => findRaceTracks(input.raceId),
 );
 
 // DEVICES

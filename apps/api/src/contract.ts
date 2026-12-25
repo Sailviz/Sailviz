@@ -555,16 +555,6 @@ export const ORPCcontract = {
           name: true,
         }).extend({ trackerId: z.string().nullable() }),
       ),
-      positions: oc
-        .input(
-          z.object({
-            participantId: z.string(),
-            start: z.string(),
-            stop: z.string(),
-            highres: z.boolean(),
-          }),
-        )
-        .output(z.array(Trackable.PositionSchema)),
     },
     event: {
       // For a race that was added while Trackable couldn't be reached.
@@ -585,14 +575,20 @@ export const ORPCcontract = {
         .input(z.object({ raceId: z.string() }))
         // Why tracking couldn't be stopped; null if it isn't running now.
         .output(z.object({ stopError: z.string().nullable() })),
-      // Only what the track viewer needs: anyone logged in can call this.
-      find: oc.input(z.object({ eventId: z.string() })).output(
-        Trackable.TEventSchema.pick({
-          id: true,
-          name: true,
-          status: true,
-          startedAt: true,
-          finishedAt: true,
+      // Every tracked boat's positions, oldest first, for the replay.
+      tracks: oc.input(z.object({ raceId: z.string() })).output(
+        z.object({
+          // Null for a race without an event.
+          status: Trackable.TEventSchema.shape.status.nullable(),
+          boats: z.array(
+            z.object({
+              resultId: z.string(),
+              // From the log the tracker uploads after the race, rather than
+              // the points it sent live.
+              highres: z.boolean(),
+              positions: z.array(Trackable.PositionSchema),
+            }),
+          ),
         }),
       ),
     },

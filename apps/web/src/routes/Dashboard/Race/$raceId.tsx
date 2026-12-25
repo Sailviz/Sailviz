@@ -16,6 +16,7 @@ import { orpcClient } from '@lib/orpc'
 import type { RaceType } from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
 import { RaceEventBanner } from '@components/RaceEventBanner'
+import { RaceReplayButton } from '@components/layout/RaceReplayButton'
 import CourseEntry from '@components/layout/CourseEntry'
 import PageContainer from '@components/layout/page-container'
 
@@ -203,6 +204,7 @@ function Page() {
                                     <Button variant={'green'}>Race Mode</Button>
                                 </Link>
                             )}
+                            <RaceReplayButton race={race} />
                             <CreateResultModal race={race} boats={boats} />
                             {race.Type == 'Handicap' ? (
                                 <Button onClick={calculate} className='mx-1 w-24' variant={calculateEnabled ? 'green' : 'default'} disabled={!calculateEnabled}>
