@@ -3,6 +3,7 @@ import {
   race_course_add,
   race_course_delete,
   race_course_update,
+  race_course_updatePositions,
   race_abandon,
   race_create,
   race_delete,
@@ -161,6 +162,7 @@ export const mainRouter = base.router({
       add: race_course_add,
       update: race_course_update,
       delete: race_course_delete,
+      updatePositions: race_course_updatePositions,
     },
   },
   series: {

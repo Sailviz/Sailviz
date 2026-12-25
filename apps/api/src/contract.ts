@@ -274,6 +274,27 @@ export const ORPCcontract = {
       delete: oc
         .input(z.object({ courseBuoyId: z.string() }))
         .output(Types.courseBuoySchema),
+      // Moves the course's moveable buoys to where their trackers are. Only
+      // before the race starts. Takes a few seconds.
+      updatePositions: oc.input(z.object({ raceId: z.string() })).output(
+        z.object({
+          // How many Trackable gateways the request reached.
+          gateways: z.number(),
+          buoys: z.array(
+            z.object({
+              name: z.string(),
+              outcome: z.enum([
+                "updated",
+                "noReply",
+                "noTracker",
+                "unknownTracker",
+              ]),
+              // When the position now in use was measured, or typed in.
+              positionAt: z.date().nullable(),
+            }),
+          ),
+        }),
+      ),
     },
   },
   result: {
@@ -595,7 +616,13 @@ export const ORPCcontract = {
     device: {
       // orgId is the SailViz club.
       list: oc
-        .input(z.object({ orgId: z.string() }))
+        .input(
+          z.object({
+            orgId: z.string(),
+            // Buoys' own trackers are left out, unless choosing one for a buoy.
+            withBuoys: z.boolean().optional(),
+          }),
+        )
         .output(z.array(Trackable.DeviceSchema.pick({ id: true, name: true }))),
     },
   },

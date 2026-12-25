@@ -4,7 +4,7 @@ import { angleDelta, windAt, type CourseMark } from "./sailing";
 // Lap detection, and inferring course marks from the track.
 //
 // Lap boundaries come from, in order of preference:
-//   1. the start/finish line (IDM + ODM), crossed in the racing direction
+//   1. the start/finish line, crossed in the racing direction
 //   2. the first course mark: the race's own marks, marks the user placed, or
 //      marks inferred from the track, each time the boat rounds it
 //

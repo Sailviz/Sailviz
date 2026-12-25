@@ -51,7 +51,7 @@ const BuoyTable = () => {
             }),
             columnHelper.accessor('lon', {
                 id: 'lon',
-                header: 'Lat',
+                header: 'Lon',
                 cell: props => <Text value={props.getValue().toString()} />,
                 enableColumnFilter: false
             })

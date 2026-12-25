@@ -4,6 +4,7 @@ import { FleetSettingsType } from "@sailviz/types";
 import { assertOwnsSeries, findSeries } from "./series";
 import { authed, base, requireOrg, type AuthInfo } from "../orpc";
 import { assertCanRunRace, findFleetRaceAccess } from "../raceAccess";
+import { keepCoursePositions } from "../course";
 
 export async function findFleet(id: string) {
   var result = await prisma.fleet.findUnique({
@@ -120,6 +121,10 @@ export const fleet_update = authed.fleet.update.handler(
       },
     });
     if (updatedFleet) {
+      // Nothing about the course is worth failing a start for.
+      await keepCoursePositions(updatedFleet.raceId).catch((error) =>
+        console.error("Could not keep the course's positions:", error),
+      );
       return updatedFleet;
     } else {
       throw new ORPCError("BAD_REQUEST");

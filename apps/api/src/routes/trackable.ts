@@ -193,6 +193,16 @@ export const trackable_device_list = authed.trackable.device.list.handler(
   async ({ input }) => {
     const { enabled, connection } = await trackableConnection(input.orgId);
     if (!enabled || !connection) return [];
-    return trackableClient(connection.apiKey).device.all();
+    const [trackers, buoys] = await Promise.all([
+      trackableClient(connection.apiKey).device.all(),
+      input.withBuoys
+        ? []
+        : prisma.buoy.findMany({
+            where: { orgId: input.orgId },
+            select: { trackerId: true },
+          }),
+    ]);
+    const onBuoys = new Set(buoys.map((buoy) => buoy.trackerId));
+    return trackers.filter((tracker) => !onBuoys.has(tracker.id));
   },
 );

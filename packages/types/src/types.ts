@@ -26,6 +26,8 @@ export const BuoySchema = z.object({
   isMoveable: z.boolean(),
   isStartLine: z.boolean(),
   trackerId: z.string().nullable(),
+  // When lat and lon were measured by the tracker, or typed in.
+  positionAt: z.date().nullable().optional(),
 });
 
 export type BuoyType = z.infer<typeof BuoySchema>;
@@ -332,6 +334,7 @@ export const LapAnalysisSchema = z.object({
   // Course marks used, in course order (laps are timed at the first), and where they came from
   marks: z.array(ActivityMarkSchema).optional(),
   marksSource: z.enum(["race", "user", "inferred", "none"]).optional(),
+  error: z.string().optional(), // why the laps of a race couldn't be timed
 });
 export type LapAnalysis = z.infer<typeof LapAnalysisSchema>;
 

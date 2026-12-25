@@ -72,14 +72,16 @@ export function computeAnalysis(
     `[analysis] Wind: ${sailing.windDirection ?? "unknown"}, tacks: ${sailing.manoeuvres.filter((m) => m.type === "tack").length}, gybes: ${sailing.manoeuvres.filter((m) => m.type === "gybe").length}, roundings: ${sailing.manoeuvres.filter((m) => m.type === "rounding").length}, marks (${marksSource}): ${marks.length}`,
   );
 
-  const idm = courseBuoys.find((b) => b.buoy.name === "IDM")?.buoy;
-  const odm = courseBuoys.find((b) => b.buoy.name === "ODM")?.buoy;
-  const startLine: StartLine | null = idm && odm ? { a: idm, b: odm } : null;
+  const { startLine, error } = findStartLine(courseBuoys);
+  if (error) console.error(`[analysis] ${error}`);
 
-  const laps = detectLaps(track, startLine, marks, marksSource, sailing.manoeuvres, {
-    series: sailing.wind,
-    overall: sailing.windDirection,
-  });
+  // Without its line a race's laps aren't timed at all, rather than somewhere else. The rest is still saved.
+  const laps: Types.LapAnalysis = error
+    ? { method: "none", mark: null, laps: [], marks, marksSource, error }
+    : detectLaps(track, startLine, marks, marksSource, sailing.manoeuvres, {
+        series: sailing.wind,
+        overall: sailing.windDirection,
+      });
   console.log(
     `[analysis] Laps (${laps.method}): ${laps.laps.map((l) => `R${l.race}L${l.number} ${(l.duration / 1000).toFixed(0)}s`).join(", ") || "none"}`,
   );
@@ -91,6 +93,20 @@ export function computeAnalysis(
     laps,
     ...sailing,
   };
+}
+
+// The ends of the line are the course's two buoys marked "Start line". A course can list a buoy twice (start and
+// finish), which counts once. Without a course there is no line to expect.
+function findStartLine(courseBuoys: Types.CourseBuoyType[]): { startLine: StartLine | null; error?: string } {
+  if (courseBuoys.length === 0) return { startLine: null };
+  const ends = [...new Map(courseBuoys.filter((cb) => cb.buoy.isStartLine).map((cb) => [cb.buoy.id, cb.buoy])).values()];
+  if (ends.length !== 2) {
+    return {
+      startLine: null,
+      error: `Laps can't be timed: the race's course needs two start line buoys, but it has ${ends.length || "none"}.`,
+    };
+  }
+  return { startLine: { a: ends[0], b: ends[1] } };
 }
 
 function calculateDistanceAndSpeed(points: Types.Position[]): {

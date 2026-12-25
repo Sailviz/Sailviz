@@ -272,6 +272,9 @@ model CourseBuoy {
   buoy   Buoy   @relation(fields: [buoyId], references: [id])
   race   Race   @relation(fields: [raceId], references: [id])
   buoyId String
+  // Where the buoy was for this race, kept from the start. Null before that.
+  lat    Float?
+  lon    Float?
 }
 
 model FleetSettings {
@@ -390,7 +393,10 @@ model Buoy {
   lon          Float
   isMoveable   Boolean
   isStartLine  Boolean
+  // Empty for a buoy without a tracker.
   trackerId    String
+  // When lat and lon were measured by the tracker, or typed in.
+  positionAt   DateTime?
   organization Organization @relation(fields: [orgId], references: [id])
   courseBuoys  CourseBuoy[]
 }

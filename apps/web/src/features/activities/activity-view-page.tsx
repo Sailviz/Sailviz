@@ -122,6 +122,7 @@ const ActivityViewPage = ({ activityId }: { activityId: string }) => {
             {analyseError && <div className='text-sm text-destructive'>{analyseError}</div>}
             <div>Distance: {activity?.activityAnalysis ? (activity.activityAnalysis.distance / 1852).toFixed(1) + ' NM' : 'unknown'}</div>
             <div>Max Speed: {activity?.activityAnalysis ? (activity.activityAnalysis.maxSpeed * 1.94384449).toFixed(1) + ' Kn' : 'unknown'}</div>
+            {lapAnalysis?.error && <div className='text-sm text-destructive'>{lapAnalysis.error}</div>}
             {lapAnalysis && lapAnalysis.laps.length > 0 && (
                 <div className='mt-4'>
                     <h3 className='mb-2 text-lg font-semibold'>Laps</h3>

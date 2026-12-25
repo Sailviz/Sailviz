@@ -2,20 +2,26 @@ import { Button } from '@components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@components/ui/dialog'
 import { Input } from '@components/ui/input'
 import { useEffect, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
 import * as Types from '@sailviz/types'
 import { Switch } from '@components/ui/switch'
+import { TrackerSelect } from '@components/TrackerSelect'
 
 export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.BuoyType | undefined; open: boolean; onClose?: () => void }) {
     const [name, setName] = useState('')
     const [isMoveable, setIsMoveable] = useState(false)
+    const [isStartLine, setIsStartLine] = useState(false)
     const [lat, setLat] = useState(0)
     const [lon, setLon] = useState(0)
-    const [trackerId, setTrackerId] = useState('')
+    const [trackerId, setTrackerId] = useState<string | null>(null)
 
-    const buoyUpdateMutation = useMutation(orpcClient.buoy.update.mutationOptions())
-    const boatDeleteMutation = useMutation(orpcClient.buoy.delete.mutationOptions())
+    const onError = (error: Error) => alert(error.message)
+    const buoyUpdateMutation = useMutation(orpcClient.buoy.update.mutationOptions({ onError }))
+    const buoyDeleteMutation = useMutation(orpcClient.buoy.delete.mutationOptions({ onError }))
+    const { data: trackers } = useQuery(
+        orpcClient.trackable.device.list.queryOptions({ input: { orgId: buoy?.orgId ?? '', withBuoys: true }, enabled: open && isMoveable && !!buoy })
+    )
     const queryClient = useQueryClient()
 
     const editBuoy = async (buoy: Types.BuoyType) => {
@@ -27,8 +33,8 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
     }
 
     const deleteBuoy = (buoyId: string) => async () => {
-        if (confirm('Are you sure you want to remove customisations?')) {
-            await boatDeleteMutation.mutateAsync({ boatId: buoyId })
+        if (confirm('Delete this buoy?')) {
+            await buoyDeleteMutation.mutateAsync({ boatId: buoyId })
             queryClient.invalidateQueries({
                 queryKey: orpcClient.buoy.session.key({ type: 'query' })
             })
@@ -40,9 +46,10 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
         if (buoy === undefined) return
         setName(buoy.name)
         setIsMoveable(buoy.isMoveable)
+        setIsStartLine(buoy.isStartLine)
         setLat(buoy.lat)
         setLon(buoy.lon)
-        setTrackerId(buoy.trackerId || '')
+        setTrackerId(buoy.trackerId || null)
     }, [buoy])
 
     return (
@@ -67,10 +74,14 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
                         <p className='text-xl font-bold'>Moveable</p>
                         <Switch checked={isMoveable} onCheckedChange={setIsMoveable} className='mt-2' />
                     </div>
+                    <div className='flex flex-col px-6 w-full'>
+                        <p className='text-xl font-bold'>Start Line</p>
+                        <Switch checked={isStartLine} onCheckedChange={setIsStartLine} aria-label='Start line' className='mt-2' />
+                    </div>
                     {isMoveable ? (
                         <div className='flex flex-col px-6 w-full'>
-                            <p className='text-xl font-bold'>TrackerId</p>
-                            <Input id='starttime' type='number' value={trackerId} onChange={e => setTrackerId(e.target.value)} autoComplete='off' />
+                            <p className='text-xl font-bold'>Tracker</p>
+                            <TrackerSelect trackers={trackers} value={trackerId} onChange={setTrackerId} />
                         </div>
                     ) : (
                         <></>
@@ -80,7 +91,7 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
                     <Button variant={'red'} onClick={deleteBuoy(buoy?.id || '')}>
                         Delete Buoy
                     </Button>
-                    <Button onClick={() => editBuoy({ ...buoy!, name, lat, lon, trackerId, isMoveable })}>Save</Button>
+                    <Button onClick={() => editBuoy({ ...buoy!, name, lat, lon, trackerId, isMoveable, isStartLine })}>Save</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

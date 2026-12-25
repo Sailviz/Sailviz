@@ -49,6 +49,8 @@ file, then the code.
     `src/routes/trackable.ts`: what the web may ask for through it.
   - `src/raceTracking.ts`: creates, starts and stops the Trackable event of a race, keeps its boats in
     step, and gets their tracks for the replay (`components/layout/RaceReplay.tsx`).
+  - `src/buoyTracking.ts`: asks moveable buoys' trackers where they are and saves it. `src/course.ts`: keeps a race's
+    own copy of its buoys' positions once it has started.
   - `src/routes/updater.ts`: desktop app updates, served from MinIO.
 - `apps/web`: Vite, React 19, TanStack Router/Query, shadcn, react-leaflet. `src/routeTree.gen.ts` is generated.
   - `routes/HRace`: handicap race control. `routes/PRace`: pursuit. `routes/SignOn`: club sign-on.
@@ -142,6 +144,17 @@ and desktop releases.
   with only an uploaded activity open their own map; putting them in the replay belongs to the high-res step.
 - **Abandoned races** keep their entries and laps, are left out of the series results, and can't be run again: add a new
   race.
+- **Buoy positions** only change when someone presses the button on the race's page, never by themselves at the start: the
+  race officer has to look at the course first. A tracker answers at once if its GPS is on, but a request doesn't wake it.
+  Without an answer the last known position is used, and the page says so and how old it is.
+- **Once a race has started its buoys don't move.** `CourseBuoy.lat`/`lon` keep where they were (null before the start),
+  because clubs reuse their buoys. Resetting the race clears them. Read a race's marks through `atRacePosition`.
+- **Laps in a race** are timed at the course's two buoys marked "Start line" (`isStartLine`), whatever their names. A course
+  without exactly two gives an error on the activity and no laps, never a guess. No course: marks are inferred as before.
+- **Every new race's course begins with the club's start line**, if exactly two of its buoys are marked "Start line"
+  (`defaultCourse`). Copying a course without a line keeps the race's own. The line's
+  buoys aren't listed as part of the course: the web shows one line on the map, and "Add Start Line" if it is missing.
+- Buoys' trackers are left out of the sign-on list. A tracker can be on one buoy only.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
   Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a
   platform admin turns Trackable on for the club under `/admin/clubs`.

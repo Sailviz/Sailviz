@@ -3,6 +3,8 @@ import dayjs from "dayjs";
 import { ORPCError } from "@orpc/server";
 import { assertOrgOwns, authed, base, type AuthInfo } from "../orpc";
 import { assertCanRunRace, findRaceAccess, isDemoSeries } from "../raceAccess";
+import { atRacePosition, defaultCourse, positionForRace } from "../course";
+import { updateBuoyPositions } from "../buoyTracking";
 import { createEventForNewRace, stopRaceEvent } from "../raceTracking";
 import * as Types from "@sailviz/types";
 
@@ -340,27 +342,31 @@ export const race_delete = authed.race.delete.handler(
     // Otherwise its event would run on, holding its trackers, with no race to
     // stop it from.
     await stopRaceEvent(input.id);
-    const deletedRace = await prisma.race.delete({
-      where: { id: input.id },
-      include: {
-        fleets: {
-          include: {
-            fleetSettings: {
-              include: {
-                classFlag: true,
-                preparatoryFlag: true,
-                boats: true,
+    // The database refuses to delete a race that still has a course.
+    const [, deletedRace] = await prisma.$transaction([
+      prisma.courseBuoy.deleteMany({ where: { raceId: input.id } }),
+      prisma.race.delete({
+        where: { id: input.id },
+        include: {
+          fleets: {
+            include: {
+              fleetSettings: {
+                include: {
+                  classFlag: true,
+                  preparatoryFlag: true,
+                  boats: true,
+                },
               },
             },
           },
-        },
-        series: {
-          include: {
-            tags: true,
+          series: {
+            include: {
+              tags: true,
+            },
           },
         },
-      },
-    });
+      }),
+    ]);
     if (deletedRace) {
       return deletedRace;
     } else {
@@ -459,6 +465,7 @@ export const race_create = authed.race.create.handler(
             id: input.seriesId,
           },
         },
+        courseBuoys: { create: await defaultCourse(series.orgId) },
       },
       include: {
         series: {
@@ -567,7 +574,10 @@ export const race_org = base.race.org.handler(async ({ input }) => {
 export const race_find = base.race.find.handler(async ({ input }) => {
   const race = await findRace(input.raceId);
   if (race) {
-    return race as Types.RaceType;
+    return {
+      ...race,
+      courseBuoys: race.courseBuoys.map(atRacePosition),
+    } as Types.RaceType;
   } else {
     throw new ORPCError("NOT_FOUND");
   }
@@ -609,6 +619,7 @@ export const race_course_add = authed.race.course.add.handler(
             id: input.raceId,
           },
         },
+        ...(await positionForRace(input.raceId, input.buoyId)),
       },
       include: {
         buoy: true,
@@ -622,6 +633,11 @@ export const race_course_update = authed.race.course.update.handler(
   async ({ input, context }) => {
     await assertOwnsCourseBuoy(context.auth, input.id);
     await assertOwnsBuoy(context.auth, input.buoy.id);
+    const current = await prisma.courseBuoy.findUniqueOrThrow({
+      where: { id: input.id },
+      select: { raceId: true, buoyId: true },
+    });
+    const swapped = current.buoyId !== input.buoy.id;
     const updatedCourseBuoy = await prisma.courseBuoy.update({
       where: {
         id: input.id,
@@ -634,6 +650,9 @@ export const race_course_update = authed.race.course.update.handler(
             id: input.buoy.id,
           },
         },
+        ...(swapped
+          ? await positionForRace(current.raceId, input.buoy.id)
+          : {}),
       },
       include: {
         buoy: true,
@@ -657,3 +676,22 @@ export const race_course_delete = authed.race.course.delete.handler(
     return deletedCourseBuoy;
   },
 );
+
+export const race_course_updatePositions =
+  authed.race.course.updatePositions.handler(async ({ input, context }) => {
+    const race = await findRaceAccess(input.raceId);
+    assertOrgOwns(context.auth, race?.series.orgId, "Race");
+    if (race!.fleets.some((fleet) => fleet.startTime !== 0)) {
+      throw new ORPCError("CONFLICT", {
+        message: "This race has started, so its buoys can't be moved",
+      });
+    }
+    const buoys = await prisma.buoy.findMany({
+      where: {
+        isMoveable: true,
+        courseBuoys: { some: { raceId: input.raceId } },
+      },
+      orderBy: { name: "asc" },
+    });
+    return updateBuoyPositions(race!.series.orgId, buoys);
+  });

@@ -15,13 +15,15 @@ export default function CourseView({ raceId }: { raceId: string }) {
         }
     }, [race])
 
-    if (race?.courseBuoys?.length == 0) return <></>
+    // Every race has a start line, which the map shows
+    const marks = courseBuoys.filter(b => !b.buoy.isStartLine)
+    if (marks.length === 0) return <></>
 
     return (
         <div className='w-full border rounded-md p-4 flex flex-row'>
             <div className='flex items-center justify-between w-full mb-4'>
                 <h2 className='text-xl font-bold'>Course</h2>
-                {courseBuoys?.map(buoy => (
+                {marks.map(buoy => (
                     <div key={buoy.id} className='flex flex-col items-center space-x-2'>
                         <div
                             className='flex items-center justify-center w-20 h-20 font-extrabold'

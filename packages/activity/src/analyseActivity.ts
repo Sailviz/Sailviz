@@ -78,7 +78,17 @@ export async function analyseActivity(activityId: string) {
     },
   });
 
-  const courseBuoys = activity?.result?.fleet?.race?.courseBuoys || [];
+  // Buoys move between races: use where they were for this one, if it was kept.
+  const courseBuoys = (activity?.result?.fleet?.race?.courseBuoys || []).map(
+    (mark) => ({
+      ...mark,
+      buoy: {
+        ...mark.buoy,
+        lat: mark.lat ?? mark.buoy.lat,
+        lon: mark.lon ?? mark.buoy.lon,
+      },
+    }),
+  );
 
   if (!activity) {
     throw new Error(`Activity ${activityId} not found`);
