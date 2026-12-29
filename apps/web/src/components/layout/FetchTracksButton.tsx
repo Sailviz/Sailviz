@@ -12,6 +12,7 @@ export function FetchTracksButton({ race }: { race: RaceType }) {
             onSuccess: () =>
                 Promise.all([
                     queryClient.invalidateQueries({ queryKey: orpcClient.trackable.event.tracks.key({ input: { raceId: race.id } }) }),
+                    queryClient.invalidateQueries({ queryKey: orpcClient.trackable.event.lapTimes.key({ input: { raceId: race.id } }) }),
                     queryClient.invalidateQueries({ queryKey: orpcClient.race.find.key({ type: 'query' }) })
                 ])
         })

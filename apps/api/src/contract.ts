@@ -657,6 +657,38 @@ export const ORPCcontract = {
           ),
         }),
       ),
+      // The laps of every boat with a tracker, timed from its track and the race's
+      // course. Only to look at: the results use the recorded laps.
+      lapTimes: oc.input(z.object({ raceId: z.string() })).output(
+        z.object({
+          status: Trackable.TEventSchema.shape.status.nullable(),
+          // Why laps can't be timed on this course; null if they can.
+          problem: z.string().nullable(),
+          trackingError: z.string().nullable(),
+          // All times are in ms.
+          boats: z.array(
+            z.object({
+              resultId: z.string(),
+              source: z.enum(["highres", "upload", "live"]).nullable(),
+              laps: z.array(
+                z.object({
+                  // When it ended.
+                  time: z.number(),
+                  // Crossed just past an end of the line.
+                  wide: z.boolean(),
+                }),
+              ),
+              // The part of its track after the gun. Null if there is none.
+              from: z.number().nullable(),
+              to: z.number().nullable(),
+              // Began so late that earlier laps may be missing.
+              late: z.boolean(),
+              // Has a gap that a lap could be missing in.
+              gap: z.boolean(),
+            }),
+          ),
+        }),
+      ),
       // Turns the logs Trackable has into the sailors' activities. Normally done
       // when Trackable says one has arrived; this is for when that is missed.
       fetchTracks: oc.input(z.object({ raceId: z.string() })).output(

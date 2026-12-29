@@ -17,6 +17,7 @@ import type { RaceType } from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
 import { RaceEventBanner } from '@components/RaceEventBanner'
 import { RaceReplayButton } from '@components/layout/RaceReplayButton'
+import { TrackerLapTimesButton } from '@components/layout/TrackerLapTimes'
 import { FetchTracksButton } from '@components/layout/FetchTracksButton'
 import CourseEntry from '@components/layout/CourseEntry'
 import PageContainer from '@components/layout/page-container'
@@ -205,7 +206,6 @@ function Page() {
                                     <Button variant={'green'}>Race Mode</Button>
                                 </Link>
                             )}
-                            <RaceReplayButton race={race} />
                             <CreateResultModal race={race} boats={boats} />
                             {race.Type == 'Handicap' ? (
                                 <Button onClick={calculate} className='mx-1 w-24' variant={calculateEnabled ? 'green' : 'default'} disabled={!calculateEnabled}>
@@ -220,6 +220,12 @@ function Page() {
                             </Link>
                             {userHasPermission(session.user, AVAILABLE_PERMISSIONS.UploadEntires) ? <EntryFileUpload raceId={race.id} /> : <></>}
                             {userHasPermission(session.user, AVAILABLE_PERMISSIONS.DownloadResults) ? <Button onClick={downloadResults}>Download Results</Button> : <></>}
+                        </div>
+                    </div>
+                    <div className='py-4 w-4/5'>
+                        <div className='flex flex-wrap justify-center'>
+                            <RaceReplayButton race={race} />
+                            <TrackerLapTimesButton race={race} />
                             <FetchTracksButton race={race} />
                         </div>
                     </div>

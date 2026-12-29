@@ -12,6 +12,7 @@ import {
 } from "../orpc";
 import { assertCanRunRace, findRaceAccess } from "../raceAccess";
 import { importRaceTracks } from "../raceActivities";
+import { findRaceLapTimes } from "../raceLapTimes";
 import { ensureWebhook, removeWebhook } from "../trackableWebhook";
 import { endPublicViews, watchRace } from "../liveTracking";
 import {
@@ -203,6 +204,11 @@ export const trackable_event_stop = authed.trackable.event.stop.handler(
 // GPS tracks are for anyone who is logged in.
 export const trackable_event_tracks = authed.trackable.event.tracks.handler(
   ({ input }) => findRaceTracks(input.raceId),
+);
+
+// As open as the tracks they are timed from.
+export const trackable_event_lapTimes = authed.trackable.event.lapTimes.handler(
+  ({ input }) => findRaceLapTimes(input.raceId),
 );
 
 export const trackable_event_fetchTracks =

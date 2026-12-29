@@ -162,6 +162,10 @@ and desktop releases.
   SailViz uses all of them. `withPosition` only leaves out 0,0 rows, from when the GPS had no position. Logs from firmware before
   this was fixed (December 2026) repeat positions at new times, so their distances and speeds are too high: update the tracker, don't
   filter here. Analysis must go by time, never by number of points.
+- **Tracker lap times** (`TrackerLapTimes.tsx`, a button on the race's page) are only shown for now, next to the recorded laps. They will
+  become the actual results later, so the timing is on its own in `apps/api/src/lapTiming.ts`. Every boat with a tracker gets them, with or
+  without a SailViz user. A lap ends at the first crossing of the start line after the course's marks (one of three or more may be missed), up
+  to 10 m past either end. Nothing is saved.
 - **Trackable's webhook** (`trackableWebhook.ts`): one per club, made with its key when the key is saved or a race is added, and made
   again if it was removed. It isn't made from a development computer, which Trackable can't reach. "Fetch High-Res Tracks" on the
   race's page does the same by hand. It doesn't ask trackers to upload: they keep trying by themselves until it works.
