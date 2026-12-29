@@ -199,7 +199,8 @@ and desktop releases.
 - Types come from `@trackable/contract`, a private git package. It is a dev dependency that tsup bundles, because the
   API server can't install it. `TRACKABLE_URL` in `apps/api/.env.*` sets the address.
 - Calls use the key of the club that owns the race, so sailors who aren't members can sign on with a tracker.
-- `OrgData.trackableOrgId` is no longer used; the column goes in the final clean-up.
+- The old `Tracker` table and `orgData.trackableOrgId` are out of the schema. Each database keeps them until
+  `release-2-drop-old-tracker.sql` is run, after the new version is deployed there. `RELEASE.md` has the release steps.
 - Trackable rules that affect SailViz: FINISHED is final; trackers can only be assigned while DRAFT; a tracker can be
   in one running event, and on one participant per event.
 

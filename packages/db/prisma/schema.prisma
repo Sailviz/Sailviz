@@ -116,7 +116,6 @@ model Organization {
   metadata          String?             @db.Text
   Buoy              Buoy[]
   series            Series[]
-  Trackers          Tracker[]
   stripe            Stripe?             @relation(fields: [stripeCustomerId], references: [customerId])
   stripeCustomerId  String?
   members           Member[]
@@ -139,7 +138,6 @@ model orgData {
   subscriptionStatus       String?
   defaultPursuitLength     Int          @default(60)
   trackableEnabled         Boolean
-  trackableOrgId           String?
   // Hold a race's start sequence until Trackable is tracking it.
   trackableWaitToStart     Boolean      @default(false)
   // Whether people outside the club can see where its boats are during a race.
@@ -381,13 +379,6 @@ model Lap {
   time      Int
   isDeleted Boolean
   result    Result  @relation(fields: [resultId], references: [id])
-}
-
-model Tracker {
-  trackerId    String       @id @unique
-  orgId        String
-  name         String
-  organization Organization @relation(fields: [orgId], references: [id])
 }
 
 model Buoy {
