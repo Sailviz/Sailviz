@@ -65,7 +65,7 @@ export default function LiveRaceMap({ raceId, className = 'h-[60vh]', hideUntrac
                 {race && <FitOnce points={points} />}
             </MapContainer>
             {message && (
-                <p role='status' className='absolute bottom-6 left-2 z-[1000] rounded bg-background/90 px-3 py-1 text-sm shadow'>
+                <p role='status' className='absolute bottom-6 left-2 z-1000 rounded bg-background/90 px-3 py-1 text-sm shadow'>
                     {message}
                 </p>
             )}

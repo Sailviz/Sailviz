@@ -32,7 +32,7 @@ export default function CourseEntry({ raceId }: { raceId: string }) {
     const clubLine = buoys?.filter(b => b.isStartLine)
     // The start line comes with the race, so only the marks are listed and edited here
     const marks = courseBuoys.filter(b => !b.buoy.isStartLine)
-    const markBuoys = buoys?.filter(b => !b.isStartLine)
+    const markBuoys = buoys?.filter(b => !b.isStartLine).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     const moveableLine = courseBuoys.filter(b => b.buoy.isStartLine && b.buoy.isMoveable).map(b => b.buoy.positionAt)
     const nextOrder = Math.max(-1, ...courseBuoys.map(b => b.order)) + 1
 
@@ -171,13 +171,13 @@ export default function CourseEntry({ raceId }: { raceId: string }) {
                 </div>
                 {marks.map(buoy => (
                     <div key={buoy.id} className='flex flex-col items-center space-x-2'>
-                        <Select defaultValue={buoy.buoy.name} onValueChange={value => updateBuoy(buoy.id, buoys.find(b => b.name === value)!, buoy.side, buoy.order)}>
+                        <Select defaultValue={buoy.buoy.id} onValueChange={value => updateBuoy(buoy.id, buoys.find(b => b.id === value)!, buoy.side, buoy.order)}>
                             <SelectTrigger className='w-full max-w-48'>
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                                 {markBuoys?.map(b => (
-                                    <SelectItem key={b.id} value={b.name}>
+                                    <SelectItem key={b.id} value={b.id}>
                                         {b.name}
                                     </SelectItem>
                                 ))}
