@@ -494,6 +494,9 @@ function Page() {
                 setRaceState(raceStateType.calculate)
                 setTableView(true)
             } else {
+                // Start sets the clock, so a page opened during the race has to set it again.
+                // At 0 the race would look over, and be ended.
+                setStartTime(race.fleets[0]!.startTime)
                 setRaceState(raceStateType.running)
             }
 
