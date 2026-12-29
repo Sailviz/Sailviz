@@ -166,6 +166,9 @@ and desktop releases.
   become the actual results later, so the timing is on its own in `apps/api/src/lapTiming.ts`. Every boat with a tracker gets them, with or
   without a SailViz user. A lap ends at the first crossing of the start line after the course's marks (one of three or more may be missed), up
   to 10 m past either end. Nothing is saved.
+- **Pursuit races** in the lap times page: each boat is timed from its own start (`pursuitStartTime`), and nothing counts after the pursuit
+  length. The order (`apps/api/src/coursePlace.ts`) is where the boats were when time ran out: laps, then marks rounded, then distance to the
+  next mark, so the marks must be in the order they are sailed. Boats within 20 m of each other on the same leg are shown as too close to call.
 - **Trackable's webhook** (`trackableWebhook.ts`): one per club, made with its key when the key is saved or a race is added, and made
   again if it was removed. It isn't made from a development computer, which Trackable can't reach. "Fetch High-Res Tracks" on the
   race's page does the same by hand. It doesn't ask trackers to upload: they keep trying by themselves until it works.

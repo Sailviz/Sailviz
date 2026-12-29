@@ -30,7 +30,7 @@ export interface TimedLap {
 
 export interface LapTiming {
   laps: TimedLap[];
-  // The part of the track after the gun, in ms. Null without one.
+  // The part of the track after the boat's start, in ms. Null without one.
   from: number | null;
   to: number | null;
   // Began so long after the gun that earlier laps may be missing.
@@ -45,12 +45,12 @@ const MARK_RADIUS = 40;
 const LINE_MARGIN = 10;
 const LATE_MS = 30_000;
 // Straight lines across longer gaps say nothing about where the boat went.
-const MAX_GAP_MS = 30_000;
+export const MAX_GAP_MS = 30_000;
 
-type XY = [number, number];
+export type XY = [number, number];
 
 // Metres east and north of a point. Good enough over a race course.
-function metresFrom(origin: Point): (p: Point) => XY {
+export function metresFrom(origin: Point): (p: Point) => XY {
   const perDegree = 111_320;
   const perDegreeLon = perDegree * Math.cos((origin.lat * Math.PI) / 180);
   return (p) => [
@@ -59,11 +59,13 @@ function metresFrom(origin: Point): (p: Point) => XY {
   ];
 }
 
-// Needs the marks: without any, the start can't be told from a lap.
+// Needs the marks: without any, the start can't be told from a lap. A pursuit race
+// has an end, after which nothing counts; other boats finish on their last lap.
 export function timeLaps(
   track: TrackPoint[],
   gun: number,
   { line, marks }: LapCourse,
+  end = Infinity,
 ): LapTiming {
   const sailed = track.filter((p) => p.timestamp >= gun);
   const first = sailed[0];
@@ -74,10 +76,10 @@ export function timeLaps(
   }
 
   const toXY = metresFrom(line[0]);
-  const end = toXY(line[1]);
-  const length = Math.hypot(...end);
-  const along = ([x, y]: XY) => (x * end[0] + y * end[1]) / length;
-  const across = ([x, y]: XY) => (x * end[1] - y * end[0]) / length;
+  const far = toXY(line[1]);
+  const length = Math.hypot(...far);
+  const along = ([x, y]: XY) => (x * far[0] + y * far[1]) / length;
+  const across = ([x, y]: XY) => (x * far[1] - y * far[0]) / length;
 
   const others = new Map(
     marks.filter((m) => m.id !== lastMark.id).map((m) => [m.id, toXY(m)]),
@@ -97,6 +99,7 @@ export function timeLaps(
   let homeward = false;
   let previous: { at: XY; timestamp: number } | null = null;
   for (const point of sailed) {
+    if (previous && previous.timestamp >= end) break;
     const at = toXY(point);
     if (previous && point.timestamp - previous.timestamp > MAX_GAP_MS) {
       gap = true;
@@ -108,13 +111,11 @@ export function timeLaps(
         const place =
           along(previous.at) + (along(at) - along(previous.at)) * part;
         if (place >= -LINE_MARGIN && place <= length + LINE_MARGIN) {
-          laps.push({
-            time: Math.round(
-              previous.timestamp +
-                (point.timestamp - previous.timestamp) * part,
-            ),
-            wide: place < 0 || place > length,
-          });
+          const time = Math.round(
+            previous.timestamp + (point.timestamp - previous.timestamp) * part,
+          );
+          if (time > end) break;
+          laps.push({ time, wide: place < 0 || place > length });
           visited = new Set();
           unknownStart = false;
           homeward = false;

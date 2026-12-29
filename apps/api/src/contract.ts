@@ -658,7 +658,8 @@ export const ORPCcontract = {
         }),
       ),
       // The laps of every boat with a tracker, timed from its track and the race's
-      // course. Only to look at: the results use the recorded laps.
+      // course. Only to look at: the results use the recorded laps. For a pursuit
+      // race also the order the boats were in when its time ran out.
       lapTimes: oc.input(z.object({ raceId: z.string() })).output(
         z.object({
           status: Trackable.TEventSchema.shape.status.nullable(),
@@ -666,10 +667,14 @@ export const ORPCcontract = {
           problem: z.string().nullable(),
           trackingError: z.string().nullable(),
           // All times are in ms.
+          // When a pursuit race's time runs out. Null for other races.
+          end: z.number().nullable(),
           boats: z.array(
             z.object({
               resultId: z.string(),
               source: z.enum(["highres", "upload", "live"]).nullable(),
+              // The boat's own start, which in a pursuit race depends on its class.
+              start: z.number(),
               laps: z.array(
                 z.object({
                   // When it ended.
@@ -678,13 +683,20 @@ export const ORPCcontract = {
                   wide: z.boolean(),
                 }),
               ),
-              // The part of its track after the gun. Null if there is none.
+              // The part of its track after its start. Null if there is none.
               from: z.number().nullable(),
               to: z.number().nullable(),
               // Began so late that earlier laps may be missing.
               late: z.boolean(),
               // Has a gap that a lap could be missing in.
               gap: z.boolean(),
+              // Its place among the tracked boats when a pursuit race's time ran
+              // out. Null if its track doesn't say, or it retired.
+              place: z.number().nullable(),
+              // Result ids of the boats next to it that are too close to call.
+              closeTo: z.array(z.string()),
+              // Passed a mark further on, so it may be ahead of its place.
+              outOfOrder: z.boolean(),
             }),
           ),
         }),
