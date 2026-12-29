@@ -144,7 +144,11 @@ and desktop releases.
 - **Boats in Trackable:** only boats with a tracker are added to the race's event, and only the server sets
   `trackableParticipantId`. The web sends `trackerId` with `result.create`/`update` (left out: no change, null: take it
   off). It can change until the race starts. The entry is always saved; `trackingError` says what Trackable refused.
-- `result.update` runs for every finish, so it only calls Trackable when the helm, sail number, tracker or race changed.
+- `result.update` runs for every pursuit position, so it only calls Trackable when the helm, sail number, tracker or race changed.
+- **Handicap finishes** use `result.finish`, which saves the finishing lap and the finish time together. With only the lap saved, a
+  reload would show the boat as still racing, at the bottom of the race screen.
+- **Race screens** change laps, finishes and retirements before they are saved. `use-race-saves.ts` holds back reloads until they are,
+  or cards jump back to where they were for a moment.
 - **Race replay:** every boat with a tracker or an uploaded track on one clock, opening at the first gun and going back 5 minutes.
   Each boat uses its tracker's high-res log, else its sailor's GPX, else its live points, and an icon shows which. A button by each
   boat opens its activity (laps, tacks). Every logged point is sent. Races without Trackable have a replay if anyone uploaded a track.

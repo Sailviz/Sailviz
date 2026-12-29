@@ -354,6 +354,9 @@ export const ORPCcontract = {
         }),
       )
       .output(SavedResultSchema),
+    finish: oc
+      .input(z.object({ id: z.string(), time: z.number() }))
+      .output(z.object({ id: z.string() })),
     delete: oc.input(z.object({ id: z.string() })).output(SavedResultSchema),
   },
   user: {

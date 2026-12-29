@@ -21,6 +21,7 @@ import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
 import { TrackableWarning } from '@components/TrackableWarning'
 import { RaceTrackingBar } from '@components/layout/race/RaceTrackingBar'
 import { useTrackers } from '@hooks/use-trackers'
+import { useRaceSaves } from '@hooks/use-race-saves'
 import RecallDialog, { RecallType } from '@components/layout/dashboard/RecallModal'
 import { FlagIcon } from 'lucide-react'
 
@@ -55,10 +56,12 @@ function Page() {
 
     // Capture query options so we can reuse the exact queryKey for optimistic updates
     const raceQueryOptions = orpcClient.race.find.queryOptions({ input: { raceId: raceId }, results: true, boats: true })
-    const race = useQuery(raceQueryOptions).data as Types.RaceType
+    const raceSaves = useRaceSaves(raceQueryOptions.queryKey)
+    const race = useQuery({ ...raceQueryOptions, ...raceSaves.refetchOptions }).data as Types.RaceType
 
     const updateFleetMutation = useMutation(orpcClient.fleet.update.mutationOptions())
     const updateResultMutation = useMutation(orpcClient.result.update.mutationOptions())
+    const finishResultMutation = useMutation(orpcClient.result.finish.mutationOptions())
     const updateRaceMutation = useMutation(orpcClient.race.update.mutationOptions())
 
     const createLapMutation = useMutation(orpcClient.lap.create.mutationOptions())
@@ -449,7 +452,7 @@ function Page() {
             await updateResultMutation.mutateAsync(tempdata)
         } finally {
             // refresh race query
-            queryClient.invalidateQueries({ queryKey: raceQueryOptions.queryKey })
+            raceSaves.reload()
         }
         //change back to lap mode
         setRetireModal(false)
@@ -487,6 +490,7 @@ function Page() {
                 }
             })
         })
+        await raceSaves.begin()
         // optimistic update via TanStack Query
         const previousRace = queryClient.getQueryData<Types.RaceType>(raceQueryOptions.queryKey)
         queryClient.setQueryData(raceQueryOptions.queryKey, optimisticData)
@@ -500,7 +504,7 @@ function Page() {
             throw err
         } finally {
             // ensure server state sync
-            queryClient.invalidateQueries({ queryKey: raceQueryOptions.queryKey })
+            raceSaves.end()
         }
     }
 
@@ -543,6 +547,7 @@ function Page() {
                 }
             })
         })
+        await raceSaves.begin()
         // optimistic update via TanStack Query
         const previousRace = queryClient.getQueryData<Types.RaceType>(raceQueryOptions.queryKey)
         queryClient.setQueryData(raceQueryOptions.queryKey, optimisticData)
@@ -553,15 +558,14 @@ function Page() {
         }
 
         try {
-            await createLapMutation.mutateAsync({ resultId: resultId, time: time })
-            await updateResultMutation.mutateAsync({ ...result, finishTime: time })
+            await finishResultMutation.mutateAsync({ id: resultId, time: time })
         } catch (err) {
             // rollback on error
             if (previousRace) queryClient.setQueryData(raceQueryOptions.queryKey, previousRace)
             throw err
         } finally {
             // ensure server state sync
-            queryClient.invalidateQueries({ queryKey: raceQueryOptions.queryKey })
+            raceSaves.end()
         }
     }
 

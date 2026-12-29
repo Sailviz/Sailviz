@@ -147,7 +147,7 @@ export const updateResult = authed.result.update.handler(
       },
     });
 
-    // This runs for every finish and position during a race, so only go to
+    // This runs for every pursuit position during a race, so only go to
     // Trackable when something it knows about has changed.
     const renamed =
       input.Helm !== current.Helm || input.SailNumber !== current.SailNumber;
@@ -167,6 +167,32 @@ export const updateResult = authed.result.update.handler(
       select: { trackableParticipantId: true },
     });
     return { ...updatedResult, trackableParticipantId, trackingError };
+  },
+);
+
+// Saves the finishing lap and the finish time together. Saved one after the other,
+// a race loaded in between has a boat with an extra lap that hasn't finished.
+export const finishResult = authed.result.finish.handler(
+  async ({ input, context }) => {
+    const result = await prisma.result.findUnique({
+      where: { id: input.id },
+      select: { fleetId: true },
+    });
+    await assertCanRunRace(
+      context.auth,
+      result?.fleetId ? await findFleetRaceAccess(result.fleetId) : null,
+      "Result",
+    );
+    await prisma.$transaction([
+      prisma.lap.create({
+        data: { time: input.time, isDeleted: false, resultId: input.id },
+      }),
+      prisma.result.update({
+        where: { id: input.id },
+        data: { finishTime: input.time },
+      }),
+    ]);
+    return { id: input.id };
   },
 );
 

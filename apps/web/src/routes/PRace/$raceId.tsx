@@ -19,6 +19,7 @@ import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
 import { TrackableWarning } from '@components/TrackableWarning'
 import { RaceTrackingBar } from '@components/layout/race/RaceTrackingBar'
 import { useTrackers } from '@hooks/use-trackers'
+import { useRaceSaves } from '@hooks/use-race-saves'
 
 enum raceStateType {
     running,
@@ -60,7 +61,8 @@ function Page() {
 
     // Capture race query options for consistent queryKey usage in optimistic updates
     const raceQueryOptions = orpcClient.race.find.queryOptions({ input: { raceId: raceId }, results: true, boats: true })
-    const race = useQuery(raceQueryOptions).data as Types.RaceType
+    const raceSaves = useRaceSaves(raceQueryOptions.queryKey)
+    const race = useQuery({ ...raceQueryOptions, ...raceSaves.refetchOptions }).data as Types.RaceType
     const series = useQuery(orpcClient.series.find.queryOptions({ input: { seriesId: race?.seriesId }, enabled: race != undefined })).data as Types.SeriesType
 
     const updateFleetMutation = useMutation(orpcClient.fleet.update.mutationOptions())
@@ -194,7 +196,8 @@ function Page() {
     }
 
     const retireBoat = async (resultCode: string) => {
-        let tempdata = activeResult
+        // a copy: changing the loaded race itself would hide the change from React Query
+        let tempdata = { ...activeResult }
         tempdata.resultCode = resultCode
         tempdata.PursuitPosition = race.fleets[0]!.results!.length //move to end of pursuit order
 
@@ -211,6 +214,7 @@ function Page() {
                 }
             })
         })
+        await raceSaves.begin()
         // Optimistic update via TanStack Query
         const previousRace = queryClient.getQueryData<Types.RaceType>(raceQueryOptions.queryKey)
         queryClient.setQueryData(raceQueryOptions.queryKey, optimisticData)
@@ -220,13 +224,12 @@ function Page() {
             if (previousRace) queryClient.setQueryData(raceQueryOptions.queryKey, previousRace)
             throw err
         } finally {
-            queryClient.invalidateQueries({ queryKey: raceQueryOptions.queryKey })
+            raceSaves.end()
         }
 
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
         sound!.play()
-        dynamicSort(optimisticData)
         if (lastRaceState == raceStateType.calculate) {
             //if we were in calculate mode before retiring, we need to re adjust the pursuit positions
             // shift everyone up to close the gap
@@ -295,7 +298,8 @@ function Page() {
     const dynamicSort = async (data: Types.RaceType) => {
         // there is just one fleet so grab the first one
         let start = race.fleets[0]!.startTime
-        data.fleets[0]!.results!.sort((a: Types.ResultType, b: Types.ResultType) => {
+        const results = [...data.fleets[0]!.results!]
+        results.sort((a: Types.ResultType, b: Types.ResultType) => {
             //if done one lap, predicted time of last lap plus the difference between the time of the last lap minus the race start time and the boat's start time.
             //if done more than one lap, predicted time of last lap plus the difference between the time of the last lap and the second to last lap.
             //if no lap done, predicted is the boat's start time.
@@ -329,7 +333,7 @@ function Page() {
             return aPredicted - bPredicted
         })
 
-        data.fleets[0]!.results!.forEach((res, index) => {
+        results.forEach((res, index) => {
             const element = document.getElementById(res.id)
             //loop until we find an element that exists
 
@@ -352,6 +356,7 @@ function Page() {
             })
         })
 
+        await raceSaves.begin()
         // Optimistic update via TanStack Query
         const previousRace = queryClient.getQueryData<Types.RaceType>(raceQueryOptions.queryKey)
         queryClient.setQueryData(raceQueryOptions.queryKey, optimisticData)
@@ -361,13 +366,12 @@ function Page() {
             if (previousRace) queryClient.setQueryData(raceQueryOptions.queryKey, previousRace)
             throw err
         } finally {
-            queryClient.invalidateQueries({ queryKey: raceQueryOptions.queryKey })
+            raceSaves.end()
         }
 
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
         sound!.play()
-        dynamicSort(optimisticData)
 
         setLastAction({ type: 'lap', resultId: resultId })
     }
@@ -503,9 +507,10 @@ function Page() {
         }
         if (race != undefined && firstLoad && series != undefined) {
             loadRace()
-            dynamicSort(race)
             setFirstLoad(false)
         }
+        // also after each lap, so that a card moves at once, and back if the lap isn't saved
+        if (race != undefined && series != undefined) dynamicSort(race)
     }, [race, series])
 
     const [time, setTime] = useState('')

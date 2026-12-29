@@ -67,7 +67,12 @@ import {
   user_feed_get,
   user_activities_all,
 } from "./routes/user";
-import { createResult, deleteResult, updateResult } from "./routes/result";
+import {
+  createResult,
+  deleteResult,
+  finishResult,
+  updateResult,
+} from "./routes/result";
 import { globalConfig_find, globalConfig_update } from "./routes/globalConfig";
 import { lap_create, lap_delete } from "./routes/lap";
 import { lap_global } from "./routes/globalLaps";
@@ -153,6 +158,7 @@ export const mainRouter = base.router({
   result: {
     create: createResult,
     update: updateResult,
+    finish: finishResult,
     delete: deleteResult,
   },
   race: {
