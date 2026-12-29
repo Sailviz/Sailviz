@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { orpcClient } from '@lib/orpc'
-import { MapContainer, TileLayer, useMap } from 'react-leaflet'
+import { MapContainer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import L from 'leaflet'
 import * as Types from '@sailviz/types'
+import { BaseTiles } from './BaseTiles'
 import { CourseLayer } from './CourseLayer'
 
 export default function EventMap({ raceId, windowHeight }: { raceId: string; windowHeight: number }) {
@@ -74,11 +75,7 @@ export default function EventMap({ raceId, windowHeight }: { raceId: string; win
         <div ref={wrapperRef} style={{ position: 'relative', height: windowHeight, width: '100%', zIndex: 2 }}>
             <FullscreenButton wrapper={wrapperRef} />
             <MapContainer center={[51.6, -1.9]} zoom={ZOOM_LEVEL} style={{ height: '100%', width: '100%' }}>
-                <TileLayer
-                    maxZoom={20}
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-                />
+                <BaseTiles />
                 <CourseLayer marks={race?.courseBuoys ?? []} />
                 <FitBounds buoys={race?.courseBuoys?.map(m => m.buoy)} />
             </MapContainer>

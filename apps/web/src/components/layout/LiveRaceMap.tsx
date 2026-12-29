@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MapContainer, TileLayer } from 'react-leaflet'
+import { MapContainer } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
@@ -7,6 +7,7 @@ import { boatColor, type LatLon } from '@lib/raceReplay'
 import { lateAfter } from '@lib/trackerStatus'
 import { useLiveRace, type LiveRace } from '@hooks/use-live-race'
 import { BoatMarker, FitOnce } from './BoatMarker'
+import { BaseTiles } from './BaseTiles'
 import { CourseLayer } from './CourseLayer'
 
 function note(live: LiveRace | undefined): string | null {
@@ -54,12 +55,7 @@ export default function LiveRaceMap({ raceId, className = 'h-[60vh]', hideUntrac
     return (
         <div className={`relative z-0 w-full ${className}`}>
             <MapContainer center={[51.6, -1.9]} zoom={9} className='h-full w-full'>
-                <TileLayer
-                    maxZoom={20}
-                    maxNativeZoom={19}
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-                />
+                <BaseTiles />
                 {/* Labels would hide among the boats' sail numbers */}
                 <CourseLayer marks={course} labels={false} />
                 {boats.map(boat => (

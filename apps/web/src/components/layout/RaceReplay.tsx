@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MapContainer, Polyline, TileLayer } from 'react-leaflet'
+import { MapContainer, Polyline } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -9,6 +9,7 @@ import { boatColor, raceClock, trackBetween, type LatLon } from '@lib/raceReplay
 import type { Position } from '@sailviz/types'
 import { Button } from '@components/ui/button'
 import { BoatMarker, FitOnce } from './BoatMarker'
+import { BaseTiles } from './BaseTiles'
 import { CourseLayer } from './CourseLayer'
 
 const PRE_START = 5 * 60_000 // how far the slider goes back before the gun
@@ -144,12 +145,7 @@ export default function RaceReplay({ raceId, resultId }: { raceId: string; resul
             <div className='flex min-h-0 flex-1 flex-col gap-3 md:flex-row'>
                 <div className='relative z-0 min-h-0 flex-1'>
                     <MapContainer center={[51.6, -1.9]} zoom={9} className='h-full w-full'>
-                        <TileLayer
-                            maxZoom={20}
-                            maxNativeZoom={19}
-                            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                            url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-                        />
+                        <BaseTiles />
                         {/* Labels would hide among the boats' sail numbers */}
                         <CourseLayer marks={race.courseBuoys ?? []} labels={false} />
                         {focus && (

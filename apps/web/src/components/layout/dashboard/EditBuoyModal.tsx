@@ -7,6 +7,7 @@ import { orpcClient } from '@lib/orpc'
 import * as Types from '@sailviz/types'
 import { Switch } from '@components/ui/switch'
 import { TrackerSelect } from '@components/TrackerSelect'
+import BuoyPositionMap from './BuoyPositionMap'
 
 export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.BuoyType | undefined; open: boolean; onClose?: () => void }) {
     const [name, setName] = useState('')
@@ -22,6 +23,7 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
     const { data: trackers } = useQuery(
         orpcClient.trackable.device.list.queryOptions({ input: { orgId: buoy?.orgId ?? '', withBuoys: true }, enabled: open && isMoveable && !!buoy })
     )
+    const { data: clubBuoys } = useQuery(orpcClient.buoy.session.queryOptions({ enabled: open }))
     const queryClient = useQueryClient()
 
     const editBuoy = async (buoy: Types.BuoyType) => {
@@ -50,7 +52,8 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
         setLat(buoy.lat)
         setLon(buoy.lon)
         setTrackerId(buoy.trackerId || null)
-    }, [buoy])
+        // Opening again starts from the saved buoy, not from a move that was never saved
+    }, [buoy, open])
 
     return (
         <Dialog open={open} onOpenChange={open ? onClose : undefined}>
@@ -87,6 +90,18 @@ export default function EditBuoyDialog({ buoy, open, onClose }: { buoy: Types.Bu
                         <></>
                     )}
                 </div>
+                {buoy && (
+                    <BuoyPositionMap
+                        buoy={buoy}
+                        lat={lat}
+                        lon={lon}
+                        others={clubBuoys?.filter(b => b.id !== buoy.id) ?? []}
+                        onMove={(lat, lon) => {
+                            setLat(lat)
+                            setLon(lon)
+                        }}
+                    />
+                )}
                 <DialogFooter>
                     <Button variant={'red'} onClick={deleteBuoy(buoy?.id || '')}>
                         Delete Buoy

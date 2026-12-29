@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { orpcClient } from '@lib/orpc'
-import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet'
 import { type LatLngExpression } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import L from 'leaflet'
 import * as Types from '@sailviz/types'
 import { lapColor, lapKey, lapsOf, type TrackSelection } from '@lib/activityLaps'
+import { BaseTiles } from './BaseTiles'
 import { bearing, CourseLayer } from './CourseLayer'
 import { CourseMarksLayer, CourseMarksToolbar } from './CourseMarks'
 
@@ -426,11 +427,7 @@ export default function ActivityMap({
                 </div>
             )}
             <MapContainer center={[51.6, -1.9]} zoom={ZOOM_LEVEL} style={{ height: '80%', width: '100%' }}>
-                <TileLayer
-                    maxZoom={20}
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-                />
+                <BaseTiles />
                 {track &&
                     (() => {
                         const points: [number, number][] = track.map(pos => [pos.lat, pos.lon])
