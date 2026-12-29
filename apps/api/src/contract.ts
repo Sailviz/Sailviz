@@ -60,7 +60,10 @@ export const ORPCcontract = {
       .input(z.object({ stripeCustomerId: z.string() }))
       .output(Types.stripeSchema),
     update: oc.input(Types.stripeSchema).output(Types.stripeSchema),
-    org: oc.input(z.object({ orgId: z.string() })).output(Types.stripeSchema),
+    // Only the club's own members get the Stripe ids.
+    org: oc
+      .input(z.object({ orgId: z.string() }))
+      .output(z.union([Types.stripeSchema, Types.publicStripeSchema])),
   },
   buoy: {
     session: oc.output(z.array(Types.BuoySchema)),

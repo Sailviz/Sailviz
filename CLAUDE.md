@@ -129,6 +129,8 @@ and desktop releases.
 - **Club roles** are owner and member (better-auth's club `admin` role isn't used). Owners change settings: everything in
   the web's Settings menu, checked by `requireOrgOwner` in the API and `OwnerOnly` in the web. Members run races. The
   shared clubhouse login should be a member.
+- **Stripe ids** are only for the club's own members. `stripe.org` is public, for the live results page, but gives others only the plan and its
+  status.
 - **People** can only change their own account, profiles, likes and follows. `user.update` ignores the email.
 - **Trackable:** contract tag `contract-v1.2.0`; the dev Trackable everywhere for now. Boat cards should show tracker
   status.
@@ -212,7 +214,6 @@ Found by reading the code on 2026-12-24. Not fixed.
 - In better-auth endpoints, `ctx.json(body, { status })` ignores the status and sends 200. Throw `APIError` instead.
 - `ws.ts` has no login, sends every hoot to all connected horns whatever the `orgId`, and doesn't catch invalid JSON.
 - `auth/src/plugin.ts`: `sessionByToken` cuts the bearer header with `slice(2, 32)`, so it can't match a token.
-  Session tokens are also written to the log.
 - The session cookie cache lasts a year, so a revoked session may keep working (until it
   expires, 7 days). That includes a banned user, and better-auth's own admin calls after the role is removed.
 - Renewing a session (better-auth does it about daily) fails if several requests do it at once: MariaDB error 1020, seen

@@ -25,7 +25,7 @@ function withTeam<T>(action: ActionWithTeamFunction<T>) {
             throw new Error('User does not have a clubId')
         }
         const customer = await fetchStripeMutation.mutateAsync({ orgId: clubId })
-        if (!customer) {
+        if (!customer || !('customerId' in customer)) {
             throw new Error('Club not found')
         }
 

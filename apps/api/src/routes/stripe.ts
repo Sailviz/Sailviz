@@ -2,7 +2,7 @@ import prisma from "@sailviz/db";
 import Stripe from "stripe";
 import { STRIPE_SECRET_KEY } from "../config";
 import { ORPCError } from "@orpc/server";
-import { adminOnly, base } from "../orpc";
+import { adminOnly, base, findAuth } from "../orpc";
 
 const stripe = new Stripe(STRIPE_SECRET_KEY, {
   apiVersion: "2025-10-29.clover",
@@ -79,7 +79,8 @@ export const stripe_update = adminOnly.stripe.update.handler(
   },
 );
 
-export const stripe_org = base.stripe.org.handler(async ({ input }) => {
+// Public, because the live results page depends on the club's plan.
+export const stripe_org = base.stripe.org.handler(async ({ context, input }) => {
   const org = await prisma.organization.findUnique({
     where: { id: input.orgId },
     include: { stripe: true },
@@ -89,5 +90,8 @@ export const stripe_org = base.stripe.org.handler(async ({ input }) => {
       message: "Organization or Stripe data not found",
     });
   }
-  return org.stripe;
+  const auth = await findAuth(context.reqHeaders);
+  if (auth?.orgId === org.id) return org.stripe;
+  const { planName, subscriptionStatus } = org.stripe;
+  return { planName, subscriptionStatus };
 });

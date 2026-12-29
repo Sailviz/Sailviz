@@ -49,8 +49,7 @@ export default defineConfig({
                         '@radix-ui/react-tooltip'
                     ],
                     icons: ['lucide-react', '@radix-ui/react-icons'],
-                    utilities: ['clsx', 'tailwind-merge', 'class-variance-authority', 'tailwind-variants'],
-                    animations: ['framer-motion']
+                    utilities: ['clsx', 'tailwind-merge', 'class-variance-authority', 'tailwind-variants']
                 }
             }
         }

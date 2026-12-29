@@ -394,6 +394,12 @@ export const stripeSchema = z.object({
 });
 export type Stripe = z.infer<typeof stripeSchema>;
 
+// What anyone may know about a club's subscription.
+export const publicStripeSchema = stripeSchema.pick({
+  planName: true,
+  subscriptionStatus: true,
+});
+
 export const invitationSchema = z.object({
   id: z.string(),
   organizationId: z.string(),

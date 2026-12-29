@@ -67,6 +67,9 @@ export const org_create = adminOnly.organization.create.handler(
 export const org_find = base.organization.find.handler(async ({ input }) => {
   const org = await prisma.organization.findUnique({
     where: { id: input.orgId },
+    omit: {
+      stripeCustomerId: true,
+    },
   });
   if (org) {
     return org as Types.Org;
