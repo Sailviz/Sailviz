@@ -128,7 +128,6 @@ export const createSeries = authed.series.create.handler(
         tags: true,
       },
     });
-    console.log(newSeries);
     if (newSeries) {
       // create a default fleet setting for the series
       const fleetSettings = await prisma.fleetSettings.create({
@@ -269,8 +268,6 @@ export const series_tags_update = authed.series.tags.update.handler(
         tagsToConnect.push({ id: newTag.id });
       }
     }
-
-    console.log("tagsToConnect", tagsToConnect);
 
     await prisma.series.update({
       where: { id: input.seriesId },

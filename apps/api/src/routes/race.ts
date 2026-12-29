@@ -486,13 +486,10 @@ export const race_create = authed.race.create.handler(
         seriesId: input.seriesId,
       },
     });
-    console.log("fleets in series:");
-    console.log(fleets);
     // create fleet for each fleet setting
     await Promise.all(
       fleets.map(async (fleet) => {
-        console.log("creating fleet for fleet setting: " + fleet.id);
-        const newFleet = await prisma.fleet.create({
+        await prisma.fleet.create({
           data: {
             startTime: 0,
             fleetSettings: {
@@ -507,8 +504,6 @@ export const race_create = authed.race.create.handler(
             },
           },
         });
-        console.log("created fleet: ");
-        console.log(newFleet);
       }),
     );
 
@@ -518,7 +513,6 @@ export const race_create = authed.race.create.handler(
     }
 
     const race = await findRace(newRace.id);
-    console.log(race);
 
     if (race) {
       return race as Types.RaceType;

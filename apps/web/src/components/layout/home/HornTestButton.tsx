@@ -13,7 +13,6 @@ export default function HornTestButton() {
     const { data: org } = useQuery(orpcClient.organization.session.queryOptions())
     const { sendMessage } = useWebSocket(ws_server)
 
-    console.log('Session:', session)
     if (!session || !org) {
         // If the user is not authenticated, redirect to the login page
         return <PageSkeleton />

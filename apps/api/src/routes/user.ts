@@ -138,7 +138,6 @@ export const user_results_all = authed.user.results.all.handler(
         userId,
       },
     });
-    console.log("User results:", results);
     const fleets = await prisma.fleet.findMany({
       where: {
         id: {
@@ -146,7 +145,6 @@ export const user_results_all = authed.user.results.all.handler(
         },
       },
     });
-    console.log("Fleets for user results:", fleets);
     const count = fleets.length;
     const races = await prisma.race.findMany({
       where: {
@@ -184,7 +182,6 @@ export const user_results_all = authed.user.results.all.handler(
 
 export const user_signOnProfile_create =
   authed.user.signOnProfile.create.handler(async ({ context, input }) => {
-    console.log("Creating sign-on profile with input:", input);
     const { userId } = context.auth;
     const newSignOnProfile = await prisma.signOnProfile.create({
       data: {

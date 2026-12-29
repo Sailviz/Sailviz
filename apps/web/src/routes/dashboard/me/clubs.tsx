@@ -13,7 +13,6 @@ export const Route = createFileRoute('/Dashboard/me/clubs')({
 function RouteComponent() {
     const queryClient = useQueryClient()
     const session: Session = useLoaderData({ from: `__root__` })
-    console.log('Session in clubs route:', session)
     const orgs = useQuery(orpcClient.organization.all.queryOptions()).data as Types.Org[]
 
     const favouriteOrgs = useQuery(orpcClient.user.favouriteOrgs.queryOptions()).data as Types.userFavouriteOrgsType[]
@@ -45,7 +44,6 @@ function RouteComponent() {
         }
     }
 
-    console.log('Favourite organizations:', session.user)
     if (!session.user || !orgs) {
         return <div>Loading...</div>
     }

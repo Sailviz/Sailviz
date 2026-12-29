@@ -14,7 +14,6 @@ function Page() {
 
     const orgId = session?.session.activeOrganizationId
 
-    console.log('Session:', session)
     if (!session || !orgId) {
         // If the user is not authenticated, redirect to the login page
         return <PageSkeleton />

@@ -77,7 +77,6 @@ export function LoginForm() {
         ;(async () => {
             try {
                 const { data: session } = await getSession()
-                console.log('LoginForm: existing session check:', session)
                 if (!mounted) return
                 if (session && session.session) {
                     // We have a valid session — navigate to start page
@@ -132,15 +131,12 @@ export function LoginForm() {
                     credentials: 'include'
                 }
             })
-            .then(async ({ data, error }) => {
-                console.log('SignIn response:', data, error)
+            .then(async () => {
                 let { data: session } = await getSession()
-                console.log('Session with custom fields:', session)
                 if (session.error != undefined) {
                     alert('Login failed. Please check your username and password.')
                     return
                 }
-                console.log('Session:', session)
                 // Make the fresh session immediately available to consumers
                 // so guards/beforeLoad can read it synchronously from cache.
 
@@ -155,7 +151,6 @@ export function LoginForm() {
                     }
 
                     session = (await getSession()).data
-                    console.log('updated session:', session)
                 }
                 try {
                     queryClient.setQueryData(sessionQueryKey, session)

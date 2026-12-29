@@ -44,7 +44,6 @@ export function OrgSwitcher() {
             console.error('No session data available in OrgSwitcher')
             return
         }
-        console.log('Session in OrgSwitcher:', session)
         if ((session as any).error) {
             router.navigate({ to: '/' })
             return
@@ -81,7 +80,6 @@ export function OrgSwitcher() {
     useEffect(() => {
         async function fetchActiveOrg() {
             try {
-                console.log('Fetching active organization for session:', session)
                 if (session.user.startPage == 'dashboard/me') {
                     const org = await client.organization.getFullOrganization()
                     if (!org.data) {

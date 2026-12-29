@@ -29,7 +29,6 @@ function Page() {
         console.log(GlobalConfig)
         const run = async () => {
             //auth ourself
-            console.log(session)
             if (session == null) {
                 await sendLoginRequest()
             }

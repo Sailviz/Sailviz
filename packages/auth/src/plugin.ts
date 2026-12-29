@@ -48,12 +48,6 @@ export const myPlugin = () => {
             tokenQuery ||
             ctx.request.headers.get("x-session-token") ||
             ctx.request.headers.get("x-token");
-          console.log(
-            "sessionByToken: received token header:",
-            tokenFromHeader ||
-              ctx.request.headers.get("x-session-token") ||
-              ctx.request.headers.get("x-token"),
-          );
           if (!token) {
             return ctx.json({ error: "Missing token" }, { status: 401 });
           }
@@ -200,12 +194,6 @@ export const myPlugin = () => {
             },
           });
 
-          console.log(
-            "tauriSignIn: created session token=",
-            token,
-            "userId=",
-            user.id,
-          );
           return ctx.json({
             user,
             token: session.token,

@@ -84,7 +84,6 @@ export const stripe_org = base.stripe.org.handler(async ({ input }) => {
     where: { id: input.orgId },
     include: { stripe: true },
   });
-  console.log("Fetched org for stripe_org:", org);
   if (!org || !org.stripe) {
     throw new ORPCError("NOT_FOUND", {
       message: "Organization or Stripe data not found",

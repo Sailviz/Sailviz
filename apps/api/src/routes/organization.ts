@@ -27,7 +27,6 @@ export async function getOrg(orgId: string) {
       createdAt: true,
     },
   });
-  console.log("getOrg", org);
   return org as Types.Org; //have to do unknown as settings isn't typed in db
 }
 
@@ -38,7 +37,6 @@ export const org_all = base.organization.all.handler(async ({ input }) => {
       createdAt: true,
     },
   });
-  console.log(orgs);
   const filteredOrgs = orgs.filter((org) => org.id != "admin-id");
   return filteredOrgs as Types.Org[];
 });
@@ -110,7 +108,6 @@ export const org_session = authed.organization.session.handler(
     if (!club) {
       throw new ORPCError("NOT_FOUND");
     }
-    console.log("org session", club);
     return club;
   },
 );
