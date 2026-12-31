@@ -42,9 +42,13 @@ export const auth = betterAuth({
     anonymous(),
   ],
   session: {
+    // Long enough that sailors who race once a month are still logged in.
+    expiresIn: 60 * 60 * 24 * 90,
     cookieCache: {
       enabled: true,
-      maxAge: 60 * 60 * 24 * 365, // Cache duration in seconds
+      // A login is only renewed, and one that was ended is only noticed, when
+      // this runs out.
+      maxAge: 60 * 60 * 24 * 7,
     },
   },
   user: {

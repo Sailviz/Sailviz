@@ -1,14 +1,17 @@
 import { Button } from '@components/ui/button'
 import { Input } from '@components/ui/input'
+import { GitHubButton } from '@components/github-button'
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { signIn, getSession, client } from '@sailviz/auth/client'
 import { isTauriRuntime } from '../is-tauri'
-import { Github, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useRouter } from '@tanstack/react-router'
 import { sessionQueryKey } from '@lib/session'
-export function LoginForm() {
+
+/** `goTo` is where to go afterwards, instead of their start page. */
+export function LoginForm({ goTo, onRegister }: { goTo?: string; onRegister?: () => void }) {
     const navigate = useNavigate()
     const router = useRouter()
     const queryClient = useQueryClient()
@@ -87,7 +90,7 @@ export function LoginForm() {
                     } catch (e) {}
                     try {
                         // Use router navigation to avoid full reloads
-                        navigate({ to: '/' + (session.user.startPage || 'dashboard/me') })
+                        navigate({ to: goTo ?? '/' + (session.user.startPage || 'dashboard/me') })
                         return
                     } catch (e) {
                         // fallback to full reload
@@ -122,54 +125,43 @@ export function LoginForm() {
         console.log('handleSubmit: isTauri ->', isTauri)
 
         // Web (cookie-based) flow
-        await signIn
-            .email({
-                email: username,
-                password,
-                fetchOptions: {
-                    redirect: 'manual', // Prevent automatic redirection
-                    credentials: 'include'
-                }
-            })
-            .then(async () => {
-                let { data: session } = await getSession()
-                if (session.error != undefined) {
-                    alert('Login failed. Please check your username and password.')
-                    return
-                }
-                // Make the fresh session immediately available to consumers
-                // so guards/beforeLoad can read it synchronously from cache.
+        const { error } = await signIn.email({
+            email: username,
+            password,
+            fetchOptions: {
+                redirect: 'manual', // Prevent automatic redirection
+                credentials: 'include'
+            }
+        })
+        if (error) {
+            alert(error.status ? 'Login failed. Please check your username and password.' : 'No answer from SailViz. Check your signal and try again.')
+        } else {
+            let { data: session } = await getSession()
+            // Make the fresh session immediately available to consumers
+            // so guards/beforeLoad can read it synchronously from cache.
 
-                // if the user has a custom start page eg not dashboard/me, we need to set the active org
-                if (session.user.startPage != 'dashboard/me') {
-                    const { data } = await client.organization.list()
-                    if (data) {
-                        await client.organization.setActive({
-                            organizationId: data[0].id,
-                            organizationSlug: data[0].slug
-                        })
-                    }
-
-                    session = (await getSession()).data
+            // if the user has a custom start page eg not dashboard/me, we need to set the active org
+            if (session.user.startPage != 'dashboard/me') {
+                const { data } = await client.organization.list()
+                if (data) {
+                    await client.organization.setActive({
+                        organizationId: data[0].id,
+                        organizationSlug: data[0].slug
+                    })
                 }
-                try {
-                    queryClient.setQueryData(sessionQueryKey, session)
-                } catch {}
-                // Now re-run route loaders so pages depending on loaders refresh.
-                try {
-                    await router.invalidate()
-                } catch {}
-                navigate({ to: '/' + session.user.startPage })
-            })
+
+                session = (await getSession()).data
+            }
+            try {
+                queryClient.setQueryData(sessionQueryKey, session)
+            } catch {}
+            // Now re-run route loaders so pages depending on loaders refresh.
+            try {
+                await router.invalidate()
+            } catch {}
+            navigate({ to: goTo ?? '/' + session.user.startPage })
+        }
         setLoading(false)
-    }
-
-    const handleGitHubLogin = async () => {
-        const callbackURL = import.meta.env.VITE_BASE_URL + '/dashboard/me'
-        // On success the browser leaves for GitHub, which sends it back to callbackURL
-        // logged in, so there is no session to check here.
-        const { error } = await signIn.social({ provider: 'github', callbackURL }).catch(error => ({ error }))
-        if (error) alert('Could not reach GitHub to log in. Please try again.')
     }
 
     if (checkingSession) {
@@ -187,7 +179,15 @@ export function LoginForm() {
                     <h1 className='text-xl font-bold'>Welcome to SailViz.</h1>
                     <div className='text-center text-sm'>
                         Don&apos;t have an account?{' '}
-                        <a href='/Register' className='underline underline-offset-4'>
+                        <a
+                            href='/Register'
+                            onClick={e => {
+                                if (!onRegister) return
+                                e.preventDefault()
+                                onRegister()
+                            }}
+                            className='underline underline-offset-4'
+                        >
                             Sign up
                         </a>
                     </div>
@@ -200,6 +200,7 @@ export function LoginForm() {
                         <Input
                             id='username'
                             name='username'
+                            autoComplete='username'
                             required
                             onChange={e => {
                                 setUsername(e.target.value)
@@ -213,6 +214,7 @@ export function LoginForm() {
                             id='password'
                             name='password'
                             type='password'
+                            autoComplete='current-password'
                             required
                             value={password}
                             onChange={e => setPassword(e.target.value)}
@@ -231,10 +233,7 @@ export function LoginForm() {
                     </div>
                 </div>
             </>
-            <Button onClick={handleGitHubLogin} className='w-full' variant='outline'>
-                <Github />
-                <span>Continue with GitHub</span>
-            </Button>
+            <GitHubButton goTo={goTo} />
             {/* <div className='text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 hover:[&_a]:text-primary  '>
                 By clicking continue, you agree to our <a href='#'>Terms of Service</a> and <a href='#'>Privacy Policy</a>.
             </div> */}

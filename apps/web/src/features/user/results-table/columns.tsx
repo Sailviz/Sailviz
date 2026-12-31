@@ -1,31 +1,34 @@
 import { type ColumnDef } from '@tanstack/react-table'
-import * as Types from '@sailviz/types'
+import type { InferContractRouterOutputs } from '@orpc/contract'
+import type { ORPCcontract } from '@sailviz/api/contract'
 import { CellAction } from './cell-action'
-import { Share } from './share'
 
-export const columns: ColumnDef<Types.RaceType>[] = [
+export type UserResult = InferContractRouterOutputs<typeof ORPCcontract>['user']['results']['all']['results'][number]
+
+export const columns: ColumnDef<UserResult>[] = [
     {
-        accessorKey: 'series.name',
-        header: 'Series'
+        accessorKey: 'race',
+        header: 'Race'
     },
     {
-        accessorKey: 'number',
-        header: 'Race Number'
+        accessorKey: 'place',
+        header: 'Position',
+        cell: ({ row }) => row.original.place ?? 'No result yet'
     },
     {
-        accessorKey: 'Time',
+        accessorKey: 'boat',
+        header: 'Boat'
+    },
+    {
+        accessorKey: 'time',
         header: 'Time',
         cell: ({ row }) => {
-            const time = row.original.Time
+            const time = row.original.time
             return time ? new Date(time).toLocaleString() : 'N/A'
         }
     },
     {
         id: 'actions',
-        cell: ({ row }) => <CellAction data={row.original} />
-    },
-    {
-        id: 'share',
-        cell: ({ row }) => <Share data={row.original} />
+        cell: ({ row }) => <CellAction raceId={row.original.raceId} />
     }
 ]

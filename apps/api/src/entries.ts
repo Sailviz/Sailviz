@@ -42,7 +42,12 @@ export async function createEntry(entry: NewEntry) {
       boat: { connect: { id: entry.boatId } },
       user: entry.userId ? { connect: { id: entry.userId } } : undefined,
       claim: entry.tokenHash
-        ? { create: { tokenHash: entry.tokenHash } }
+        ? {
+            create: {
+              tokenHash: entry.tokenHash,
+              claimedAt: entry.userId ? new Date() : null,
+            },
+          }
         : undefined,
       laps: {},
       numberLaps: 0,
@@ -50,4 +55,46 @@ export async function createEntry(entry: NewEntry) {
     },
     include: { laps: true, fleet: true },
   });
+}
+
+// Keeps the names and boat of a sailor's entry, to fill them in next time.
+export async function saveSignOnProfile(
+  userId: string,
+  entry: { helm: string; crew: string; boatId: string; sailNumber: string },
+) {
+  const boat = {
+    userId,
+    Helm: entry.helm,
+    SailNumber: entry.sailNumber,
+    boatId: entry.boatId,
+  };
+  const saved = await prisma.signOnProfile.findFirst({ where: boat });
+  if (!saved) {
+    await prisma.signOnProfile.create({ data: { ...boat, Crew: entry.crew } });
+  }
+}
+
+// A sailor's position or result code, or null until the race has a result.
+export function findPlace(
+  result: {
+    resultCode: string;
+    HandicapPosition: number;
+    PursuitPosition: number;
+  },
+  race: { Type: string; abandoned: boolean; series: { settings: unknown } },
+  startTime: number,
+): string | null {
+  if (race.abandoned) return null;
+  if (result.resultCode !== "") return result.resultCode;
+  if (race.Type !== "Pursuit") {
+    // set when the results are calculated
+    return result.HandicapPosition > 0 ? String(result.HandicapPosition) : null;
+  }
+  // Pursuit positions change all through the race, so wait until it is over.
+  const { pursuitLength } = race.series.settings as { pursuitLength: number };
+  const isOver =
+    startTime !== 0 && startTime + pursuitLength * 60 < Date.now() / 1000;
+  return isOver && result.PursuitPosition > 0
+    ? String(result.PursuitPosition)
+    : null;
 }

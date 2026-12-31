@@ -73,7 +73,12 @@ import {
   finishResult,
   updateResult,
 } from "./routes/result";
-import { signOn_club, signOn_enter } from "./routes/signOn";
+import {
+  signOn_claim,
+  signOn_club,
+  signOn_enter,
+  signOn_entries,
+} from "./routes/signOn";
 import { globalConfig_find, globalConfig_update } from "./routes/globalConfig";
 import { lap_create, lap_delete } from "./routes/lap";
 import { lap_global } from "./routes/globalLaps";
@@ -160,6 +165,8 @@ export const mainRouter = base.router({
   signOn: {
     club: signOn_club,
     enter: signOn_enter,
+    entries: signOn_entries,
+    claim: signOn_claim,
   },
   result: {
     create: createResult,

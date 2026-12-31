@@ -15,7 +15,6 @@ const UserResultsTable = () => {
 
     const { data } = useQuery(orpcClient.user.results.all.queryOptions({ input: { page: currentPage, pageSize: pageSize } }))
 
-    console.log('series data', data)
     return (
         <>
             <DataTable data={data?.results} columns={columns} totalItems={data?.resultCount} pageName={pageName} limitName={limitName} />

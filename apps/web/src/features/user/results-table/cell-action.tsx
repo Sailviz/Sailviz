@@ -1,17 +1,14 @@
 import { Button } from '@components/ui/button'
-import { useRouter, useRouterState } from '@tanstack/react-router'
-import * as Types from '@sailviz/types'
+import { useRouter } from '@tanstack/react-router'
 
 interface CellActionProps {
-    data: Types.RaceType
+    raceId: string
 }
 
-export const CellAction: React.FC<CellActionProps> = ({ data }) => {
-    const routerState = useRouterState()
+export const CellAction: React.FC<CellActionProps> = ({ raceId }) => {
     const router = useRouter()
 
-    console.log(routerState.location.pathname.toLowerCase())
-    const redirectPath = '/Dashboard/me/race/' + data.id
+    const redirectPath = '/Dashboard/me/race/' + raceId
 
     return (
         <>

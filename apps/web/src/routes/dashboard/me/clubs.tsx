@@ -10,6 +10,32 @@ export const Route = createFileRoute('/Dashboard/me/clubs')({
     component: RouteComponent
 })
 
+// Its own component because each card loads its club's banner with a hook, and the number of cards in a list changes.
+function ClubCard({ club, starred, onStar }: { club: Types.Org; starred: boolean; onStar: () => void }) {
+    const banner = useQuery(orpcClient.image.orgBanner.queryOptions({ input: { orgId: club.id } })).data
+
+    return (
+        <Link to={'/dashboard/me/club/' + club.name} className='flex flex-col w-full max-w-96 p-6 border-2 rounded shadow-xl'>
+            <div className='relative'>
+                <Button
+                    variant='outline'
+                    size='icon'
+                    className='rounded-full absolute -top-4 -right-4'
+                    aria-label={starred ? 'Remove from starred clubs' : 'Add to starred clubs'}
+                    onClick={e => {
+                        e.preventDefault()
+                        onStar()
+                    }}
+                >
+                    {starred ? <StarIcon color='gold' fill='gold' /> : <StarIcon />}
+                </Button>
+                <img src={banner || 'https://placehold.co/600x300'} alt='' width={600} height={300} />
+            </div>
+            <h2 className='text-2xl text-gray-700'>{club.name}</h2>
+        </Link>
+    )
+}
+
 function RouteComponent() {
     const queryClient = useQueryClient()
     const session: Session = useLoaderData({ from: `__root__` })
@@ -47,70 +73,27 @@ function RouteComponent() {
     if (!session.user || !orgs) {
         return <div>Loading...</div>
     }
+
+    const favouriteIds = favouriteOrgs?.map(favourite => favourite.orgId) ?? []
+    const sortedOrgs = [...orgs].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+
     return (
         <PageContainer scrollable={true}>
-            <div className='flex flex-1 flex-col space-y-4'>
-                <h1 className='text-2xl font-bold mb-4 px-6'>Starred Clubs</h1>
-                <div className='flex flex-row flex-wrap'>
-                    {orgs
-                        ?.filter(org => favouriteOrgs?.flatMap((org: any) => org.orgId).includes(org.id))
-                        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-                        .map((club: Types.Org) => (
-                            <div key={club.id} className='w-96 '>
-                                <Link to={'/dashboard/me/club/' + club.name}>
-                                    <div className='flex flex-col justify-center p-6 border-2  rounded shadow-xl cursor-pointer md:h-64 md:w-96 px-auto h-48 m-4'>
-                                        <div className='inline-block relative'>
-                                            <Button
-                                                variant='outline'
-                                                size='icon'
-                                                className='rounded-full absolute -top-4 -right-4'
-                                                onClick={e => {
-                                                    e.preventDefault()
-                                                    removeFavourite(club.id)
-                                                }}
-                                            >
-                                                <StarIcon color='gold' fill='gold' />
-                                            </Button>
-                                            <img
-                                                src={useQuery(orpcClient.image.orgBanner.queryOptions({ input: { orgId: club.id } })).data || 'https://placehold.co/600x300'}
-                                                alt=''
-                                                width={600}
-                                                height={300}
-                                            ></img>
-                                        </div>
-                                        <h2 className='text-2xl text-gray-700'>{club.name}</h2>
-                                    </div>
-                                </Link>
-                            </div>
+            <div className='flex flex-1 flex-col space-y-4 md:px-6'>
+                <h1 className='text-2xl font-bold mb-4'>Starred Clubs</h1>
+                <div className='flex flex-row flex-wrap gap-6'>
+                    {sortedOrgs
+                        .filter(org => favouriteIds.includes(org.id))
+                        .map(club => (
+                            <ClubCard key={club.id} club={club} starred={true} onStar={() => removeFavourite(club.id)} />
                         ))}
                 </div>
-                <h1 className='text-2xl font-bold my-4 px-6'>All Clubs</h1>
-                <div className='flex flex-row flex-wrap px-6'>
-                    {orgs
-                        ?.filter(org => !favouriteOrgs?.flatMap((org: any) => org.orgId).includes(org.id))
-                        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-                        .map((club: Types.Org) => (
-                            <div key={club.id} className='p-3 w-96 '>
-                                <Link to={'/dashboard/me/club/' + club.name}>
-                                    <div className='flex flex-col justify-center p-6 border-2  rounded shadow-xl cursor-pointer h-64 w-96 m-4'>
-                                        <div className='inline-block relative'>
-                                            <Button
-                                                variant='outline'
-                                                size='icon'
-                                                className='rounded-full absolute -top-4 -right-4'
-                                                onClick={e => {
-                                                    e.preventDefault()
-                                                    addFavourite(club.id)
-                                                }}
-                                            >
-                                                <StarIcon />
-                                            </Button>
-                                            <img src='https://placehold.co/600x300' alt='' width={600} height={300}></img>
-                                        </div>
-                                        <h2 className='text-2xl text-gray-700'>{club.name}</h2>
-                                    </div>
-                                </Link>
-                            </div>
+                <h1 className='text-2xl font-bold my-4'>All Clubs</h1>
+                <div className='flex flex-row flex-wrap gap-6'>
+                    {sortedOrgs
+                        .filter(org => !favouriteIds.includes(org.id))
+                        .map(club => (
+                            <ClubCard key={club.id} club={club} starred={false} onStar={() => addFavourite(club.id)} />
                         ))}
                 </div>
             </div>

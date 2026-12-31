@@ -1,6 +1,7 @@
 import prisma from "@sailviz/db";
 import * as Types from "@sailviz/types";
 import { ORPCError } from "@orpc/server";
+import { findPlace } from "../entries";
 import { adminOnly, authed, type AuthInfo } from "../orpc";
 
 // People can only change their own account. Admins manage other accounts
@@ -132,51 +133,49 @@ export const user_removeFavourite = authed.user.removeFavourite.handler(
 
 export const user_results_all = authed.user.results.all.handler(
   async ({ context, input }) => {
-    const { userId } = context.auth;
+    const where = {
+      userId: context.auth.userId,
+      isDeleted: false,
+      fleet: { isNot: null },
+    };
+    const resultCount = await prisma.result.count({ where });
     const results = await prisma.result.findMany({
-      where: {
-        userId,
-      },
-    });
-    const fleets = await prisma.fleet.findMany({
-      where: {
-        id: {
-          in: results.map((result) => result.fleetId!),
-        },
-      },
-    });
-    const count = fleets.length;
-    const races = await prisma.race.findMany({
-      where: {
-        id: {
-          in: fleets.map((fleet) => fleet.raceId),
-        },
-      },
-      orderBy: {
-        Time: "desc",
-      },
+      where,
+      orderBy: { fleet: { race: { Time: "desc" } } },
       take: input.pageSize,
       skip: (input.page - 1) * input.pageSize,
       include: {
-        fleets: {
+        boat: true,
+        fleet: {
           include: {
-            fleetSettings: {
+            race: {
               include: {
-                classFlag: true,
-                preparatoryFlag: true,
-                boats: true,
+                series: {
+                  include: {
+                    organization: { select: { name: true, slug: true } },
+                  },
+                },
               },
             },
           },
         },
-        series: {
-          include: {
-            tags: true,
-          },
-        },
       },
     });
-    return { resultCount: count, results: races as Types.RaceType[] };
+    return {
+      resultCount,
+      results: results.map((result) => {
+        const { race, startTime } = result.fleet!;
+        return {
+          id: result.id,
+          raceId: race.id,
+          race: `${race.series.name} ${race.number}`,
+          time: race.Time,
+          club: race.series.organization,
+          boat: `${result.boat?.name ?? ""} ${result.SailNumber}`,
+          place: findPlace(result, race, startTime),
+        };
+      }),
+    };
   },
 );
 

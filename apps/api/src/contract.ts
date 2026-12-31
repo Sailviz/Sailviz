@@ -24,6 +24,9 @@ const PhoneNameSchema = z
   .max(60)
   .regex(/^[\p{L}\p{M}\p{N} .,'’&()/-]*$/u);
 
+// The secret a phone makes for each entry.
+const PhoneTokenSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
 // What a race's live map is sent. Public, so nothing here about the trackers.
 const LiveRaceMessageSchema = z.discriminatedUnion("type", [
   // Sent first, and again whenever tracking starts or stops, or the connection
@@ -381,10 +384,38 @@ export const ORPCcontract = {
             .string()
             .trim()
             .regex(/^[A-Za-z0-9 ./-]{1,15}$/),
-          token: z.string().regex(/^[0-9a-f]{64}$/),
+          token: PhoneTokenSchema,
+          // Link it to the account that is logged in, if there is one.
+          isMine: z.boolean(),
         }),
       )
       .output(z.object({ id: z.string() })),
+    // The entries these tokens were made for, if they are at this club and not
+    // linked to an account yet.
+    entries: oc
+      .input(
+        z.object({
+          slug: z.string(),
+          tokens: z.array(PhoneTokenSchema).max(20),
+        }),
+      )
+      .output(
+        z.array(
+          z.object({
+            token: z.string(),
+            race: z.string(),
+            isToday: z.boolean(),
+            helm: z.string(),
+            boat: z.string(),
+            // Position or result code. Null until the race has a result.
+            place: z.string().nullable(),
+          }),
+        ),
+      ),
+    // Links the entries to the account that is logged in. Each can be linked once.
+    claim: oc
+      .input(z.object({ tokens: z.array(PhoneTokenSchema).max(20) }))
+      .output(z.object({ claimed: z.number() })),
   },
   result: {
     create: oc
@@ -450,7 +481,18 @@ export const ORPCcontract = {
         .output(
           z.object({
             resultCount: z.number(),
-            results: z.array(Types.RaceSchema),
+            results: z.array(
+              z.object({
+                id: z.string(),
+                raceId: z.string(),
+                race: z.string(),
+                time: z.string(),
+                club: z.object({ name: z.string(), slug: z.string() }),
+                boat: z.string(),
+                // Position or result code. Null until the race has a result.
+                place: z.string().nullable(),
+              }),
+            ),
           }),
         ),
     },

@@ -123,6 +123,12 @@ and desktop releases.
 - **A phone only shows "You're signed on" for a successful answer from the server**; anything else is "NOT SIGNED ON", because clubs may use
   the list for safety. The phone makes a secret token for each entry, so trying again after losing the answer gives the same entry. It also
   proves later whose entry it is. Only a hash is kept, in `EntryClaim`: never in `Result`, which is sent to browsers.
+- **Saving phone entries to an account:** a phone without a login keeps its entries' tokens (`lib/phoneEntries.ts`). `signOn.entries` shows what
+  they are, and `signOn.claim` links them, once each. My Results claims the chosen ones when it opens, so signing up, logging in and GitHub
+  all work the same way. The entry's club becomes a favourite if they have none yet. The club sign-on screen does none of this.
+- **Logged-in sailors** sign on at the same page with their saved boat filled in (`signOnProfile`). "This is me" is a switch, because parents
+  sign on children: only entries with it on are linked to the account.
+- **Logins last 90 days** from the last weekly renewal. The cookie cache lasts 7 days, because a login is only renewed when it runs out.
 - **Lists of entries reload every 5 seconds until the first fleet has its start time** (`lib/entriesRefresh.ts`), for entries made on phones.
 - **Practice mode** (`/Demo`) may run races in `globalConfig.demoSeriesId` without membership.
 - **Platform admins** use better-auth's admin role, as Trackable does. Easier to maintain alike. `adminOnly` reads the
@@ -232,8 +238,8 @@ Found by reading the code on 2026-12-24. Not fixed.
 - In better-auth endpoints, `ctx.json(body, { status })` ignores the status and sends 200. Throw `APIError` instead.
 - `ws.ts` has no login, sends every hoot to all connected horns whatever the `orgId`, and doesn't catch invalid JSON.
 - `auth/src/plugin.ts`: `sessionByToken` cuts the bearer header with `slice(2, 32)`, so it can't match a token.
-- The session cookie cache lasts a year, so a revoked session may keep working (until it
-  expires, 7 days). That includes a banned user, and better-auth's own admin calls after the role is removed.
-- Renewing a session (better-auth does it about daily) fails if several requests do it at once: MariaDB error 1020, seen
+- The session cookie cache lasts 7 days, so a revoked session may keep working that long. That includes a banned user, and
+  better-auth's own admin calls after the role is removed.
+- Renewing a session (about weekly for cookie logins, daily for bearer ones) fails if several requests do it at once: MariaDB error 1020, seen
   as a 500. Cookie logins mostly avoid it through the cache; bearer (Tauri) logins may not.
 - `/autoLogin/$UUID` calls `authByUuid`, which the auth plugin doesn't have.

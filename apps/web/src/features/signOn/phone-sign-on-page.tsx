@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { ORPCError } from '@orpc/client'
-import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import { Link, useLoaderData } from '@tanstack/react-router'
 import { SailVizIcon } from '@components/icons/sailviz-icon'
 import { EntryForm, emptyEntry, findEmptyFields, type EntryErrors, type EntryValues } from '@components/layout/SignOn/EntryForm'
 import { Button } from '@components/ui/button'
+import { LoginForm } from '@components/login-form'
+import { Switch } from '@components/ui/switch'
 import { orpcClient } from '@lib/orpc'
+import { keepPhoneEntries, phoneEntries } from '@lib/phoneEntries'
+import type { Session } from '@lib/session'
+import { SaveDetails } from './save-details'
 
 // What happened to one race of the last sign-on.
 interface Outcome {
@@ -17,6 +22,15 @@ interface Outcome {
 
 const PhoneSignOnPage = ({ slug }: { slug: string }) => {
     const { data: club, error } = useQuery(orpcClient.signOn.club.queryOptions({ input: { slug }, retry: false }))
+
+    const session: Session = useLoaderData({ from: '__root__' })
+    // Practice mode logs people in without an account.
+    const user = session?.user.isAnonymous ? undefined : session?.user
+    const { data: savedBoats } = useQuery(orpcClient.user.signOnProfile.all.queryOptions({ enabled: !!user, staleTime: Infinity }))
+    const [tokensOnPhone, setTokensOnPhone] = useState(phoneEntries)
+    const { data: unsaved = [] } = useQuery(orpcClient.signOn.entries.queryOptions({ input: !user && tokensOnPhone.length > 0 ? { slug, tokens: tokensOnPhone } : skipToken }))
+    const [loggingIn, setLoggingIn] = useState(false)
+    const [isMine, setIsMine] = useState(true)
 
     const [values, setValues] = useState<EntryValues>(emptyEntry)
     const [invalid, setInvalid] = useState<EntryErrors>({})
@@ -34,6 +48,20 @@ const PhoneSignOnPage = ({ slug }: { slug: string }) => {
     useEffect(() => {
         if (onlyFleet) setValues(current => ({ ...current, fleetIds: [onlyFleet] }))
     }, [onlyFleet])
+
+    // Boats they have saved that can be entered here.
+    const myBoats = (savedBoats ?? []).flatMap(saved => {
+        const boat = club?.boats.find(boat => boat.id === saved.Boat.id)
+        return boat ? { id: saved.id, helm: saved.Helm, crew: saved.Crew, sailNumber: saved.SailNumber, boat } : []
+    })
+    const fillIn = ({ helm, crew, sailNumber, boat }: (typeof myBoats)[number]) => {
+        changeValues({ helm, crew, sailNumber, boat })
+        setIsMine(true)
+    }
+    const firstBoat = myBoats[0]
+    useEffect(() => {
+        if (firstBoat) fillIn(firstBoat)
+    }, [firstBoat?.id])
 
     const changeValues = (changes: Partial<EntryValues>) => {
         setValues(current => ({ ...current, ...changes }))
@@ -55,8 +83,12 @@ const PhoneSignOnPage = ({ slug }: { slug: string }) => {
             const token = (tokens.current[JSON.stringify([fleetId, helm, crew, boat.id, sailNumber])] ??= newToken())
             try {
                 // without a time limit, a phone with a poor signal can wait for minutes
-                await orpcClient.signOn.enter.call({ slug, fleetId, helm, crew, boatId: boat.id, sailNumber, token }, { signal: AbortSignal.timeout(15_000) })
+                await orpcClient.signOn.enter.call(
+                    { slug, fleetId, helm, crew, boatId: boat.id, sailNumber, token, isMine: !!user && isMine },
+                    { signal: AbortSignal.timeout(15_000) }
+                )
                 results.push({ ...entry, problem: null })
+                if (!user) keepPhoneEntries([token])
             } catch (error) {
                 results.push({ ...entry, problem: describe(error) })
                 notSignedOn.push(fleetId)
@@ -64,8 +96,11 @@ const PhoneSignOnPage = ({ slug }: { slug: string }) => {
         }
         setSubmitting(false)
         setOutcomes(results)
+        setTokensOnPhone(phoneEntries())
         // keep what they typed, for the races that are left
         setValues(notSignedOn.length > 0 ? { ...values, fleetIds: notSignedOn } : { ...emptyEntry, fleetIds: onlyFleet ? [onlyFleet] : [] })
+        // An empty form is for someone else, unless they pick their own boat again.
+        if (notSignedOn.length === 0 && myBoats.length > 0) setIsMine(false)
         window.scrollTo({ top: 0, behavior: 'smooth' })
     }
 
@@ -86,11 +121,22 @@ const PhoneSignOnPage = ({ slug }: { slug: string }) => {
             {club && !club.enabled && <p>Phone sign-on is turned off for this club. Use the club sign-on screen.</p>}
             {club?.enabled && races.length === 0 && <p>No races are open for sign-on. A race closes when its start sequence begins.</p>}
 
+            {unsaved.length > 0 && <SaveDetails key={tokensOnPhone[0]} entries={unsaved} justSignedOn={outcomes.some(outcome => outcome.problem === null)} />}
             {isDone && (
                 <Button variant='outline' size='lg' onClick={() => setOutcomes([])}>
                     Sign on another boat or race
                 </Button>
             )}
+            {races.length > 0 && !user && unsaved.length === 0 && (
+                <p className='text-sm'>
+                    Have an account?{' '}
+                    <button className='underline underline-offset-4' onClick={() => setLoggingIn(!loggingIn)}>
+                        Log in
+                    </button>{' '}
+                    to sign on in one tap.
+                </p>
+            )}
+            {loggingIn && !user && <LoginForm goTo={`/c/${slug}`} />}
             {races.length > 0 && !isDone && (
                 <form
                     noValidate
@@ -99,6 +145,15 @@ const PhoneSignOnPage = ({ slug }: { slug: string }) => {
                         submit()
                     }}
                 >
+                    {myBoats.length > 0 && (
+                        <div className='mb-4 flex flex-wrap gap-2'>
+                            {myBoats.map(mine => (
+                                <Button key={mine.id} type='button' variant='outline' onClick={() => fillIn(mine)}>
+                                    {mine.helm}, {mine.boat.name} {mine.sailNumber}
+                                </Button>
+                            ))}
+                        </div>
+                    )}
                     <EntryForm
                         races={races.map(race => ({ ...race, name: `${race.time.slice(11, 16)} ${race.name}` }))}
                         boats={club?.boats}
@@ -106,6 +161,12 @@ const PhoneSignOnPage = ({ slug }: { slug: string }) => {
                         onChange={changeValues}
                         invalid={invalid}
                     />
+                    {user && (
+                        <label className='mb-6 flex items-center gap-3'>
+                            <Switch checked={isMine} onCheckedChange={setIsMine} />
+                            This is me. Add it to My Results.
+                        </label>
+                    )}
                     {invalid.fleetIds && <p className='mb-4 font-bold text-red-600'>Pick at least one race.</p>}
                     <Button type='submit' variant='green' size='big' className='mx-0 h-14' disabled={submitting}>
                         {submitting ? 'Signing on…' : 'Sign on'}
