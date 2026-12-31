@@ -17,6 +17,13 @@ const TrackableConnectionSchema = z.object({
   updatedAt: z.date().nullable(),
 });
 
+// Anyone can send these, so only what names need. Letters of any language.
+const PhoneNameSchema = z
+  .string()
+  .trim()
+  .max(60)
+  .regex(/^[\p{L}\p{M}\p{N} .,'’&()/-]*$/u);
+
 // What a race's live map is sent. Public, so nothing here about the trackers.
 const LiveRaceMessageSchema = z.discriminatedUnion("type", [
   // Sent first, and again whenever tracking starts or stops, or the connection
@@ -331,6 +338,53 @@ export const ORPCcontract = {
         }),
       ),
     },
+  },
+  // Signing on from a phone, at /c/<slug>. Public, so nothing here about other
+  // people's entries, the club's members or its trackers.
+  signOn: {
+    club: oc.input(z.object({ slug: z.string() })).output(
+      z.object({
+        name: z.string(),
+        // Whether the club has phone sign-on turned on. No races or boats if not.
+        enabled: z.boolean(),
+        // Today's races that haven't started.
+        races: z.array(
+          z.object({
+            id: z.string(),
+            // The series and the race's number.
+            name: z.string(),
+            time: z.string(),
+            type: z.string(),
+            fleets: z.array(z.object({ id: z.string(), name: z.string() })),
+          }),
+        ),
+        boats: z.array(
+          z.object({
+            id: z.string(),
+            name: z.string(),
+            pursuitStartTime: z.number(),
+          }),
+        ),
+      }),
+    ),
+    // The phone makes the token. Sending the same one again gives the entry it
+    // already made, in case the first answer was lost.
+    enter: oc
+      .input(
+        z.object({
+          slug: z.string(),
+          fleetId: z.string(),
+          helm: PhoneNameSchema.min(1),
+          crew: PhoneNameSchema,
+          boatId: z.string(),
+          sailNumber: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9 ./-]{1,15}$/),
+          token: z.string().regex(/^[0-9a-f]{64}$/),
+        }),
+      )
+      .output(z.object({ id: z.string() })),
   },
   result: {
     create: oc

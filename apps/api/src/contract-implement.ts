@@ -73,6 +73,7 @@ import {
   finishResult,
   updateResult,
 } from "./routes/result";
+import { signOn_club, signOn_enter } from "./routes/signOn";
 import { globalConfig_find, globalConfig_update } from "./routes/globalConfig";
 import { lap_create, lap_delete } from "./routes/lap";
 import { lap_global } from "./routes/globalLaps";
@@ -155,6 +156,10 @@ export const mainRouter = base.router({
     find: stripe_find,
     update: stripe_update,
     org: stripe_org,
+  },
+  signOn: {
+    club: signOn_club,
+    enter: signOn_enter,
   },
   result: {
     create: createResult,

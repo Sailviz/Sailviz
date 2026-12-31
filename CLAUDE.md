@@ -118,6 +118,12 @@ and desktop releases.
 - **Sailors without membership** can enter themselves and edit only that entry, not its scoring, until the start
   sequence begins. Clubhouse screens use a shared club login, which the API can't tell from the race officer's, so
   only the web closes sign-on there.
+- **Phone sign-on** (`/c/<slug>`, `routes/signOn.ts`, `phone-sign-on-page.tsx`): the address is on clubs' posters, so a slug never changes. It has
+  its own public routes, because `result.create` needs a login; both save through `entries.ts`. Off for a club until `orgData.phoneSignOn` is on.
+- **A phone only shows "You're signed on" for a successful answer from the server**; anything else is "NOT SIGNED ON", because clubs may use
+  the list for safety. The phone makes a secret token for each entry, so trying again after losing the answer gives the same entry. It also
+  proves later whose entry it is. Only a hash is kept, in `EntryClaim`: never in `Result`, which is sent to browsers.
+- **Lists of entries reload every 5 seconds until the first fleet has its start time** (`lib/entriesRefresh.ts`), for entries made on phones.
 - **Practice mode** (`/Demo`) may run races in `globalConfig.demoSeriesId` without membership.
 - **Platform admins** use better-auth's admin role, as Trackable does. Easier to maintain alike. `adminOnly` reads the
   role from the database, so removing it works at once. Every page under `/admin` is guarded by `routes/admin/route.tsx`.

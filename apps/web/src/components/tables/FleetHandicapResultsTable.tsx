@@ -4,6 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@components/ui/button'
 import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
+import { untilStart } from '@lib/entriesRefresh'
 import type { ResultType } from '@sailviz/types'
 import EditResultDialog from '@components/layout/dashboard/EditResultModal'
 import ViewResultDialog from '@components/layout/dashboard/viewResultModal'
@@ -45,7 +46,9 @@ const CorrectedTime = ({ ...props }) => {
 const columnHelper = createColumnHelper<ResultType>()
 
 const FleetHandicapResultsTable = ({ fleetId, editable, advancedEdit, showTime }: { fleetId: string; editable: boolean; advancedEdit: boolean; showTime: boolean }) => {
-    const { data: fleet } = useQuery(orpcClient.fleet.find.queryOptions({ input: { fleetId } }))
+    const { data: fleet } = useQuery(
+        orpcClient.fleet.find.queryOptions({ input: { fleetId }, refetchInterval: query => untilStart(query.state.data && [query.state.data]) })
+    )
     const session: Session = useLoaderData({ from: `__root__` })
 
 

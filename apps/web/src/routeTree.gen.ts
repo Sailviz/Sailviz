@@ -20,6 +20,7 @@ import { Route as PricingIndexRouteImport } from './routes/Pricing/index'
 import { Route as LogoutIndexRouteImport } from './routes/Logout/index'
 import { Route as DemoIndexRouteImport } from './routes/Demo/index'
 import { Route as DashboardIndexRouteImport } from './routes/Dashboard/index'
+import { Route as CSlugRouteImport } from './routes/c/$slug'
 import { Route as AutoLoginUUIDRouteImport } from './routes/autoLogin/$UUID'
 import { Route as AdminFlagsRouteImport } from './routes/admin/flags'
 import { Route as AdminBoatsRouteImport } from './routes/admin/boats'
@@ -119,6 +120,11 @@ const DemoIndexRoute = DemoIndexRouteImport.update({
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/Dashboard/',
   path: '/Dashboard/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CSlugRoute = CSlugRouteImport.update({
+  id: '/c/$slug',
+  path: '/c/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AutoLoginUUIDRoute = AutoLoginUUIDRouteImport.update({
@@ -372,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/admin/boats': typeof AdminBoatsRoute
   '/admin/flags': typeof AdminFlagsRoute
   '/autoLogin/$UUID': typeof AutoLoginUUIDRoute
+  '/c/$slug': typeof CSlugRoute
   '/Dashboard': typeof DashboardIndexRoute
   '/Demo': typeof DemoIndexRoute
   '/Logout': typeof LogoutIndexRoute
@@ -429,6 +436,7 @@ export interface FileRoutesByTo {
   '/admin/boats': typeof AdminBoatsRoute
   '/admin/flags': typeof AdminFlagsRoute
   '/autoLogin/$UUID': typeof AutoLoginUUIDRoute
+  '/c/$slug': typeof CSlugRoute
   '/Dashboard': typeof DashboardIndexRoute
   '/Demo': typeof DemoIndexRoute
   '/Logout': typeof LogoutIndexRoute
@@ -488,6 +496,7 @@ export interface FileRoutesById {
   '/admin/boats': typeof AdminBoatsRoute
   '/admin/flags': typeof AdminFlagsRoute
   '/autoLogin/$UUID': typeof AutoLoginUUIDRoute
+  '/c/$slug': typeof CSlugRoute
   '/Dashboard/': typeof DashboardIndexRoute
   '/Demo/': typeof DemoIndexRoute
   '/Logout/': typeof LogoutIndexRoute
@@ -548,6 +557,7 @@ export interface FileRouteTypes {
     | '/admin/boats'
     | '/admin/flags'
     | '/autoLogin/$UUID'
+    | '/c/$slug'
     | '/Dashboard'
     | '/Demo'
     | '/Logout'
@@ -605,6 +615,7 @@ export interface FileRouteTypes {
     | '/admin/boats'
     | '/admin/flags'
     | '/autoLogin/$UUID'
+    | '/c/$slug'
     | '/Dashboard'
     | '/Demo'
     | '/Logout'
@@ -663,6 +674,7 @@ export interface FileRouteTypes {
     | '/admin/boats'
     | '/admin/flags'
     | '/autoLogin/$UUID'
+    | '/c/$slug'
     | '/Dashboard/'
     | '/Demo/'
     | '/Logout/'
@@ -720,6 +732,7 @@ export interface RootRouteChildren {
   HRaceRaceIdRoute: typeof HRaceRaceIdRoute
   PRaceRaceIdRoute: typeof PRaceRaceIdRoute
   AutoLoginUUIDRoute: typeof AutoLoginUUIDRoute
+  CSlugRoute: typeof CSlugRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DemoIndexRoute: typeof DemoIndexRoute
   LogoutIndexRoute: typeof LogoutIndexRoute
@@ -839,6 +852,13 @@ declare module '@tanstack/react-router' {
       path: '/Dashboard'
       fullPath: '/Dashboard'
       preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$slug': {
+      id: '/c/$slug'
+      path: '/c/$slug'
+      fullPath: '/c/$slug'
+      preLoaderRoute: typeof CSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/autoLogin/$UUID': {
@@ -1192,6 +1212,7 @@ const rootRouteChildren: RootRouteChildren = {
   HRaceRaceIdRoute: HRaceRaceIdRoute,
   PRaceRaceIdRoute: PRaceRaceIdRoute,
   AutoLoginUUIDRoute: AutoLoginUUIDRoute,
+  CSlugRoute: CSlugRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DemoIndexRoute: DemoIndexRoute,
   LogoutIndexRoute: LogoutIndexRoute,

@@ -9,6 +9,7 @@ import {
   requireOrgOwner,
 } from "../orpc";
 import { createStripeCustomer } from "./stripe";
+import { uniqueSlug } from "../slug";
 import * as Types from "@sailviz/types";
 
 export async function getOrg(orgId: string) {
@@ -48,7 +49,7 @@ export const org_create = adminOnly.organization.create.handler(
       data: {
         name: input.name,
         createdAt: new Date(),
-        slug: input.name,
+        slug: await uniqueSlug(input.name),
         metadata: "",
       },
     });
@@ -116,12 +117,12 @@ export const org_session = authed.organization.session.handler(
 );
 
 // The name is part of the club's public page addresses, so only platform admins
-// can change it. Clubs change their own settings through orgData.update.
+// can change it. The slug never changes: it is printed on sign-on posters. Clubs change their own settings through orgData.update.
 export const org_update = adminOnly.organization.update.handler(
   async ({ input }) => {
     const updatedClub = await prisma.organization.update({
       where: { id: input.id },
-      data: { name: input.name, slug: input.slug, logo: input.logo },
+      data: { name: input.name, logo: input.logo },
     });
     return updatedClub as Types.Org;
   },

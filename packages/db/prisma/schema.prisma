@@ -110,7 +110,9 @@ model BoatOverride {
 model Organization {
   id                String              @id @unique @default(uuid())
   name              String              @unique
-  slug              String
+  // In the club's sign-on address (/c/<slug>), which is printed on posters, so it
+  // never changes.
+  slug              String              @unique
   logo              String?
   createdAt         DateTime
   metadata          String?             @db.Text
@@ -142,6 +144,8 @@ model orgData {
   trackableWaitToStart     Boolean      @default(false)
   // Whether people outside the club can see where its boats are during a race.
   publicLiveMap            Boolean      @default(true)
+  // Whether sailors can sign on from their phones, at /c/<slug>.
+  phoneSignOn              Boolean      @default(false)
   duties                   Duties[]
   organization             Organization @relation(references: [id], fields: [organizationId])
   organizationId           String       @unique
@@ -327,6 +331,19 @@ model Result {
   trackableParticipantId String?
   activity               Activity? @relation(fields: [activityId], references: [id])
   activityId             String?   @unique
+  claim                  EntryClaim?
+}
+
+// The secret that a phone made for an entry it signed on. Kept out of Result,
+// which is sent to browsers.
+model EntryClaim {
+  resultId  String    @id
+  result    Result    @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  // SHA-256 of the phone's token. The token itself is never stored.
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  // When it was linked to an account, which can only happen once.
+  claimedAt DateTime?
 }
 
 // Used to store the activities uploaded by users. Each activity can be linked to a result, but it doesn't need to be.

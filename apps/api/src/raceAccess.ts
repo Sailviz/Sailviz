@@ -10,6 +10,7 @@ import type { AuthInfo } from "./orpc";
 export const raceAccessSelect = {
   id: true,
   seriesId: true,
+  abandoned: true,
   series: { select: { orgId: true } },
   fleets: { select: { startTime: true } },
 } as const;
@@ -17,6 +18,7 @@ export const raceAccessSelect = {
 export interface RaceAccess {
   id: string;
   seriesId: string;
+  abandoned: boolean;
   series: { orgId: string };
   fleets: { startTime: number }[];
 }
@@ -73,6 +75,9 @@ export async function findFleetRaceAccess(fleetId: string) {
 export function assertSignOnOpen(auth: AuthInfo, race: RaceAccess): void {
   if (auth.isAnonymous) {
     throw new ORPCError("FORBIDDEN", { message: "Create an account first" });
+  }
+  if (race.abandoned) {
+    throw new ORPCError("CONFLICT", { message: "This race was abandoned" });
   }
   if (race.fleets.some((fleet) => fleet.startTime !== 0)) {
     throw new ORPCError("CONFLICT", {

@@ -3,6 +3,7 @@ import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, use
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table'
 import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
+import { untilStart } from '@lib/entriesRefresh'
 import type { BoatType, FleetType, RaceType, ResultType } from '@sailviz/types'
 import EditResultDialog from '@components/layout/dashboard/EditResultModal'
 import { Button } from '@components/ui/button'
@@ -10,7 +11,7 @@ import { Button } from '@components/ui/button'
 const columnHelper = createColumnHelper<ResultType>()
 
 const SignOnTable = ({ raceId }: { raceId: string }) => {
-    const race = useQuery(orpcClient.race.find.queryOptions({ input: { raceId: raceId } })).data as RaceType
+    const race = useQuery(orpcClient.race.find.queryOptions({ input: { raceId: raceId }, refetchInterval: query => untilStart(query.state.data?.fleets) })).data as RaceType
     let [data, setData] = useState<ResultType[]>([])
 
     const [editModalOpen, setEditModalOpen] = useState(false)

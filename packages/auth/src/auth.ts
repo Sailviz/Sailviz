@@ -29,6 +29,12 @@ export const auth = betterAuth({
       teams: {
         enabled: true,
       },
+      organizationHooks: {
+        // The slug is printed on sign-on posters, so it never changes.
+        beforeUpdateOrganization: async ({ organization }) => ({
+          data: { ...organization, slug: undefined },
+        }),
+      },
     }),
     admin(),
     myPlugin(),

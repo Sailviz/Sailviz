@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import prisma from "@sailviz/db";
+import { createEntry } from "../entries";
 import { authed } from "../orpc";
 import {
   assertCanRunRace,
@@ -23,49 +24,13 @@ export const createResult = authed.result.create.handler(
     const isOwnEntry = !(await canRunRace(context.auth, race));
     if (isOwnEntry) assertSignOnOpen(context.auth, race);
 
-    // check that a similar result doesn't already exist for the same fleet and boat
-    const existingResult = await prisma.result.findFirst({
-      where: {
-        fleetId: input.fleetId,
-        boatId: input.boat.id,
-        SailNumber: input.sailNumber,
-        isDeleted: false,
-      },
-    });
-    if (existingResult) {
-      throw new ORPCError("CONFLICT", {
-        message: "This boat is already entered",
-      });
-    }
-    const newResult = await prisma.result.create({
-      data: {
-        Helm: input.helm,
-        Crew: input.crew,
-        SailNumber: input.sailNumber,
-        finishTime: 0,
-        CorrectedTime: 0,
-        PursuitPosition: 0,
-        HandicapPosition: 0,
-        isDeleted: false,
-        fleet: {
-          connect: {
-            id: input.fleetId,
-          },
-        },
-        boat: {
-          connect: {
-            id: input.boat.id,
-          },
-        },
-        user: isOwnEntry ? { connect: { id: context.auth.userId } } : undefined,
-        laps: {},
-        numberLaps: 0,
-        resultCode: "",
-      },
-      include: {
-        laps: true,
-        fleet: true,
-      },
+    const newResult = await createEntry({
+      fleetId: input.fleetId,
+      helm: input.helm,
+      crew: input.crew,
+      boatId: input.boat.id,
+      sailNumber: input.sailNumber,
+      userId: isOwnEntry ? context.auth.userId : undefined,
     });
     if (!input.trackerId) return { ...newResult, trackingError: null };
     const trackingError = await trackNewEntry(newResult.id, input.trackerId);

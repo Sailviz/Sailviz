@@ -130,6 +130,8 @@ function Page() {
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
         sound!.play()
+        // a reload for new entries may have brought back the race from before the start
+        queryClient.invalidateQueries({ queryKey: raceQueryOptions.queryKey })
     }
 
     const handleFlagChange = (current: FlagStatusType[], next: FlagStatusType[]) => {

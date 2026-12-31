@@ -166,6 +166,7 @@ export const OrgDataSchema = z.object({
   trackableEnabled: z.boolean(),
   trackableWaitToStart: z.boolean(),
   publicLiveMap: z.boolean(),
+  phoneSignOn: z.boolean(),
   organizationId: z.string(),
   duties: z.array(DutySchema).optional(),
   defaultClassFlag: flagSchema,

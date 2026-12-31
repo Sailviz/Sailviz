@@ -571,7 +571,8 @@ function Page() {
 
     const checkAllFinished = (results: Types.ResultType[]) => {
         //check if all boats in fleet have finished
-        let allFinished = true
+        // a race without entries hasn't finished: they may still be signing on
+        let allFinished = results.length > 0
         results.forEach(data => {
             if (data.finishTime == 0 && data.resultCode == '') {
                 allFinished = false
