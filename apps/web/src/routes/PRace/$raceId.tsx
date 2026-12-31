@@ -11,8 +11,8 @@ import { orpcClient } from '@lib/orpc'
 import BackButton from '@components/layout/backButton'
 import * as Types from '@sailviz/types'
 import RaceTimer from '@components/layout/race/raceTimer'
-import useWebSocket from '@hooks/use-ws'
-import { ws_server } from '@components/URL'
+import { useHorns } from '@hooks/use-horns'
+import { HornWarning } from '@components/HornWarning'
 import { useRaceTracking } from '@hooks/use-race-tracking'
 import { useAbandonRace } from '@hooks/use-abandon-race'
 import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
@@ -45,7 +45,7 @@ function Page() {
 
     const navigate = useNavigate()
 
-    const { sendMessage } = useWebSocket(ws_server)
+    const horns = useHorns()
     const [flagStatus, setFlagStatus] = useState<FlagStatusType[]>([])
     const [nextFlagStatus, setNextFlagStatus] = useState<FlagStatusType[]>([])
     const [retireModal, setRetireModal] = useState(false)
@@ -146,7 +146,7 @@ function Page() {
 
     const handleHoot = (time: number) => {
         //sound horn
-        sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: time }))
+        horns.sound(time)
 
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
@@ -545,6 +545,7 @@ function Page() {
                 <RaceTrackingBar raceId={raceId} tracking={trackers} />
             </nav>
             <TrackableWarning />
+            <HornWarning error={horns.error} />
             <main className='flex items-stretch w-full h-full'>
                 <RetireModal isOpen={retireModal} onSubmit={retireBoat} result={activeResult} onClose={() => setRetireModal(false)} />
 

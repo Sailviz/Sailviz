@@ -211,6 +211,10 @@ and desktop releases.
   moveable buoys' trackers (`wakeTrackers.ts`), a second apart because they share a radio channel. They answer with their
   status, and go back to sleep by themselves after 30 minutes unless the race starts. Waking interrupts an upload, which resumes when they do. It is only sent when someone presses a
   button, so opening a page never uses up batteries.
+- **Horns** (`horns.ts`, `routes/horn.ts`): a horn sends its serial number in the `X-Horn-Id` header when it connects to `ws.ts`, and a club
+  owner adopts it under Settings, Hardware, while it is connected, which catches typing mistakes. The socket is for horns only: people sound
+  them with `horn.sound`, which takes serial numbers and only sounds the club's own. One request sounds all the club's horns, so they sound
+  together. Connections are in memory, so this needs a single API process. The firmware is in `Z:\Horn`.
 - Whether a race is live is decided by `isRaceLive` (`lib/liveRace.ts`) everywhere. Abandoned races aren't.
 - **Trackable keys:** each club has its own key in `TrackableConnection`, never in `orgData`, which is sent to browsers.
   Only `keyStart` (10 characters, as Trackable shows) leaves the API. The key is stored unencrypted. Club owners set it; a
@@ -238,7 +242,6 @@ Found by reading the code on 2026-12-24. Not fixed.
 - `series.delete` fails with a foreign key error for a series that has races. No page uses it.
 - `userHasPermission()` in the web returns true for any logged-in user.
 - In better-auth endpoints, `ctx.json(body, { status })` ignores the status and sends 200. Throw `APIError` instead.
-- `ws.ts` has no login, sends every hoot to all connected horns whatever the `orgId`, and doesn't catch invalid JSON.
 - `auth/src/plugin.ts`: `sessionByToken` cuts the bearer header with `slice(2, 32)`, so it can't match a token.
 - The session cookie cache lasts 7 days, so a revoked session may keep working that long. That includes a banned user, and
   better-auth's own admin calls after the role is removed.

@@ -57,6 +57,27 @@ const LiveRaceMessageSchema = z.discriminatedUnion("type", [
 ]);
 export type LiveRaceMessage = z.infer<typeof LiveRaceMessageSchema>;
 
+// A horn's hardware id, as it reports it. People may type it in lower case, or with
+// separators.
+const HornSerialSchema = z
+  .string()
+  .transform((serial) => serial.replace(/[\s:-]/g, "").toUpperCase())
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^[0-9A-F]{12}$/,
+        "Serial numbers are 12 letters (A-F) and digits",
+      ),
+  );
+
+const HornSchema = z.object({
+  serialNumber: z.string(),
+  name: z.string(),
+  // Connected to the API right now.
+  connected: z.boolean(),
+});
+
 export const ORPCcontract = {
   lap: {
     global: oc.output(z.number()),
@@ -674,6 +695,46 @@ export const ORPCcontract = {
       )
       // Anyone logged in can search, so names only, not emails.
       .output(Types.ReducedUserSchema.array()),
+  },
+  horn: {
+    // The horns of the caller's club.
+    list: oc.output(z.array(HornSchema)),
+    // Sounds the club's horns, all at the same time.
+    sound: oc
+      .input(
+        z.object({
+          serialNumbers: z.array(HornSerialSchema).min(1),
+          // Milliseconds.
+          duration: z.number().int().min(1).max(5000),
+        }),
+      )
+      // The horns that didn't sound: not connected, or not the club's any more.
+      .output(z.object({ missed: z.array(z.string()) })),
+    // Gives a connected horn to the caller's club. Club owners only.
+    adopt: oc
+      .input(
+        z.object({
+          serialNumber: HornSerialSchema,
+          name: z.string().trim().min(1).max(60),
+        }),
+      )
+      .output(HornSchema),
+    // Another club can adopt it afterwards. Club owners only.
+    remove: oc.input(z.object({ serialNumber: HornSerialSchema })),
+    // Every horn that is connected or adopted. Platform admins only.
+    all: oc.output(
+      z.array(
+        z.object({
+          // Null while its firmware is too old to send one.
+          serialNumber: z.string().nullable(),
+          name: z.string().nullable(),
+          clubName: z.string().nullable(),
+          // Both null when it isn't connected.
+          address: z.string().nullable(),
+          connectedAt: z.date().nullable(),
+        }),
+      ),
+    ),
   },
   trackable: {
     // Whether the caller's club can reach Trackable.

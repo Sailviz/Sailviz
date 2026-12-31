@@ -5,5 +5,3 @@ if (!import.meta.env.VITE_BASE_URL) {
 export const server = import.meta.env.VITE_BASE_URL
 
 export const api_server = import.meta.env.VITE_API_URL
-
-export const ws_server = import.meta.env.VITE_WS_URL

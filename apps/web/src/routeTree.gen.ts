@@ -22,6 +22,7 @@ import { Route as DemoIndexRouteImport } from './routes/Demo/index'
 import { Route as DashboardIndexRouteImport } from './routes/Dashboard/index'
 import { Route as CSlugRouteImport } from './routes/c/$slug'
 import { Route as AutoLoginUUIDRouteImport } from './routes/autoLogin/$UUID'
+import { Route as AdminHornsRouteImport } from './routes/admin/horns'
 import { Route as AdminFlagsRouteImport } from './routes/admin/flags'
 import { Route as AdminBoatsRouteImport } from './routes/admin/boats'
 import { Route as PRaceRaceIdRouteImport } from './routes/PRace/$raceId'
@@ -132,6 +133,11 @@ const AutoLoginUUIDRoute = AutoLoginUUIDRouteImport.update({
   id: '/autoLogin/$UUID',
   path: '/autoLogin/$UUID',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminHornsRoute = AdminHornsRouteImport.update({
+  id: '/horns',
+  path: '/horns',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminFlagsRoute = AdminFlagsRouteImport.update({
   id: '/flags',
@@ -384,6 +390,7 @@ export interface FileRoutesByFullPath {
   '/PRace/$raceId': typeof PRaceRaceIdRoute
   '/admin/boats': typeof AdminBoatsRoute
   '/admin/flags': typeof AdminFlagsRoute
+  '/admin/horns': typeof AdminHornsRoute
   '/autoLogin/$UUID': typeof AutoLoginUUIDRoute
   '/c/$slug': typeof CSlugRoute
   '/Dashboard': typeof DashboardIndexRoute
@@ -443,6 +450,7 @@ export interface FileRoutesByTo {
   '/PRace/$raceId': typeof PRaceRaceIdRoute
   '/admin/boats': typeof AdminBoatsRoute
   '/admin/flags': typeof AdminFlagsRoute
+  '/admin/horns': typeof AdminHornsRoute
   '/autoLogin/$UUID': typeof AutoLoginUUIDRoute
   '/c/$slug': typeof CSlugRoute
   '/Dashboard': typeof DashboardIndexRoute
@@ -504,6 +512,7 @@ export interface FileRoutesById {
   '/PRace/$raceId': typeof PRaceRaceIdRoute
   '/admin/boats': typeof AdminBoatsRoute
   '/admin/flags': typeof AdminFlagsRoute
+  '/admin/horns': typeof AdminHornsRoute
   '/autoLogin/$UUID': typeof AutoLoginUUIDRoute
   '/c/$slug': typeof CSlugRoute
   '/Dashboard/': typeof DashboardIndexRoute
@@ -566,6 +575,7 @@ export interface FileRouteTypes {
     | '/PRace/$raceId'
     | '/admin/boats'
     | '/admin/flags'
+    | '/admin/horns'
     | '/autoLogin/$UUID'
     | '/c/$slug'
     | '/Dashboard'
@@ -625,6 +635,7 @@ export interface FileRouteTypes {
     | '/PRace/$raceId'
     | '/admin/boats'
     | '/admin/flags'
+    | '/admin/horns'
     | '/autoLogin/$UUID'
     | '/c/$slug'
     | '/Dashboard'
@@ -685,6 +696,7 @@ export interface FileRouteTypes {
     | '/PRace/$raceId'
     | '/admin/boats'
     | '/admin/flags'
+    | '/admin/horns'
     | '/autoLogin/$UUID'
     | '/c/$slug'
     | '/Dashboard/'
@@ -881,6 +893,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/autoLogin/$UUID'
       preLoaderRoute: typeof AutoLoginUUIDRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/horns': {
+      id: '/admin/horns'
+      path: '/horns'
+      fullPath: '/admin/horns'
+      preLoaderRoute: typeof AdminHornsRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/flags': {
       id: '/admin/flags'
@@ -1203,6 +1222,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteRouteChildren {
   AdminBoatsRoute: typeof AdminBoatsRoute
   AdminFlagsRoute: typeof AdminFlagsRoute
+  AdminHornsRoute: typeof AdminHornsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminClubsOrgIdRoute: typeof AdminClubsOrgIdRoute
   AdminSettingsDemoRoute: typeof AdminSettingsDemoRoute
@@ -1212,6 +1232,7 @@ interface AdminRouteRouteChildren {
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminBoatsRoute: AdminBoatsRoute,
   AdminFlagsRoute: AdminFlagsRoute,
+  AdminHornsRoute: AdminHornsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminClubsOrgIdRoute: AdminClubsOrgIdRoute,
   AdminSettingsDemoRoute: AdminSettingsDemoRoute,

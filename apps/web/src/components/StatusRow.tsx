@@ -1,4 +1,5 @@
 import { useTrackableStatus } from '@hooks/use-trackable-status'
+import { useHorns } from '@hooks/use-horns'
 
 function StatusItem({ label, connected }: { label: string; connected: boolean }) {
     return (
@@ -13,10 +14,14 @@ function StatusItem({ label, connected }: { label: string; connected: boolean })
 // connected to.
 export function StatusRow() {
     const trackable = useTrackableStatus()
+    const { horns } = useHorns()
 
     return (
         <div className='mt-auto flex flex-wrap items-center gap-6 border-t px-6 py-3 text-sm text-muted-foreground empty:hidden'>
             {trackable && trackable !== 'off' && <StatusItem label='Trackable' connected={trackable === 'connected'} />}
+            {horns?.map(horn => (
+                <StatusItem key={horn.serialNumber} label={`Horn (${horn.name})`} connected={horn.connected} />
+            ))}
         </div>
     )
 }

@@ -13,8 +13,8 @@ import { orpcClient } from '@lib/orpc'
 import BackButton from '@components/layout/backButton'
 import * as Types from '@sailviz/types'
 import type { Session } from '@sailviz/auth/client'
-import useWebSocket from '@hooks/use-ws'
-import { ws_server } from '@components/URL'
+import { useHorns } from '@hooks/use-horns'
+import { HornWarning } from '@components/HornWarning'
 import { useRaceTracking } from '@hooks/use-race-tracking'
 import { useAbandonRace } from '@hooks/use-abandon-race'
 import { RaceAbandoned } from '@components/layout/race/RaceAbandoned'
@@ -46,7 +46,7 @@ function Page() {
     const { raceId } = Route.useParams()
 
     const navigate = useNavigate()
-    const { sendMessage } = useWebSocket(ws_server)
+    const horns = useHorns()
 
     const session: Session = useLoaderData({ from: `__root__` })
 
@@ -155,9 +155,6 @@ function Page() {
         //modify racestate to running for all fleets
         setRaceState(raceStateType.running)
 
-        //0 time hoot to check horn is connected
-        sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: 0 }))
-
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
         sound!.play()
@@ -172,7 +169,7 @@ function Page() {
     const handleHoot = (time: number) => {
         //sound horn
         console.log(`Hoot for ${time} milliseconds`)
-        sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: time }))
+        horns.sound(time)
 
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
@@ -225,12 +222,12 @@ function Page() {
             setRecallModal(false)
         } else if (recall == RecallType.Individual) {
             // just a single hoot:
-            sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: 500 }))
+            horns.sound(500)
             setRecallModal(false)
         } else if (recall == RecallType.General) {
-            sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: 500 }))
+            horns.sound(500)
             setTimeout(() => {
-                sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: 500 }))
+                horns.sound(500)
             }, 1000)
             console.log(race)
             if (race.series?.settings.maintainSequence) {
@@ -322,9 +319,6 @@ function Page() {
         //set flag status to false
         setFlagStatus([])
         setNextFlagStatus([])
-
-        //0 time hoot to check horn is connected
-        sendMessage(JSON.stringify({ type: 'hootRequest', orgId: club.id, duration: 0 }))
 
         let sound = document.getElementById('Beep') as HTMLAudioElement
         sound!.currentTime = 0
@@ -730,6 +724,7 @@ function Page() {
                 <RaceTrackingBar raceId={raceId} tracking={trackers} />
             </nav>
             <TrackableWarning />
+            <HornWarning error={horns.error} />
             <main className='flex items-stretch w-full h-full'>
                 <RetireModal isOpen={retireModal} onSubmit={retireBoat} result={activeResult} onClose={() => setRetireModal(false)} />
                 <FleetSelectDialog mode={selectMode} isOpen={fleetSelectModal} onSubmit={setFleetMode} onClose={() => setFleetSelectModal(false)} fleets={race.fleets} />

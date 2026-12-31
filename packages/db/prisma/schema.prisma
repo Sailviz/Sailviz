@@ -130,6 +130,7 @@ model Organization {
   orgDataId         String?             @unique
   tags              Tag[]
   flags             Flag[]
+  horns             Horn[]
 
   trackableConnection TrackableConnection?
 }
@@ -168,6 +169,17 @@ model TrackableConnection {
   webhookSecret String?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
+}
+
+// A race horn that a club has adopted. Whether it is connected is only known to the
+// API (horns.ts), and isn't stored.
+model Horn {
+  // The horn's hardware id, 12 upper-case hex digits, as it reports it.
+  serialNumber String       @id
+  name         String
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
 }
 
 model Duties {

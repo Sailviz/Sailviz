@@ -1,4 +1,5 @@
 import { OwnerOnly } from '@components/OwnerOnly'
+import { ClubHorns } from '@components/ClubHorns'
 import { useState } from 'react'
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 import { PageSkeleton } from '@components/layout/PageSkeleton'
@@ -15,7 +16,6 @@ function Page() {
 
     const [clockIP, setClockIP] = useState('')
     const [clockOffset, setClockOffset] = useState('')
-    const [hornIP, setHornIP] = useState('')
 
     if (org == undefined || session == undefined) {
         return <PageSkeleton />
@@ -43,15 +43,8 @@ function Page() {
                         <Input type='number' value={clockOffset} onChange={e => setClockOffset(e.target.value)} />
                     </div>
                 </div>
-                <p className='text-2xl font-bold px-6 pt-6 pb-2'>Horn Config</p>
-                <div className='flex flex-row items-center px-6 py-2 w-full '>
-                    <div className='w-1/3'>
-                        <label className='block text-xl text-right pr-4'>IP Address</label>
-                    </div>
-                    <div className='w-2/3'>
-                        <Input type='text' value={hornIP} onChange={e => setHornIP(e.target.value)} />
-                    </div>
-                </div>
+                <p className='text-2xl font-bold px-6 pt-6 pb-2'>Horns</p>
+                <ClubHorns />
             </div>
         )
     else

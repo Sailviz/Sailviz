@@ -1,5 +1,12 @@
 import { base } from "./orpc";
 import {
+  horn_adopt,
+  horn_all,
+  horn_list,
+  horn_remove,
+  horn_sound,
+} from "./routes/horn";
+import {
   race_course_add,
   race_course_delete,
   race_course_update,
@@ -325,6 +332,13 @@ export const mainRouter = base.router({
       getFollowing: follow_getFollowing,
     },
     find_users: social_findUsers,
+  },
+  horn: {
+    list: horn_list,
+    sound: horn_sound,
+    adopt: horn_adopt,
+    remove: horn_remove,
+    all: horn_all,
   },
   trackable: {
     status: trackable_status,
