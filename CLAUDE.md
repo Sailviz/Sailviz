@@ -129,6 +129,8 @@ and desktop releases.
 - **Logged-in sailors** sign on at the same page with their saved boat filled in (`signOnProfile`). "This is me" is a switch, because parents
   sign on children: only entries with it on are linked to the account.
 - **Logins last 90 days** from the last weekly renewal. The cookie cache lasts 7 days, because a login is only renewed when it runs out.
+- **The sign-on QR code** (Settings, club owners only) holds nothing but the club's address on this site (`VITE_BASE_URL`), so one from
+  localhost or dev must not go on a poster. The PNG is drawn with a whole number of pixels per square, to print sharply.
 - **Lists of entries reload every 5 seconds until the first fleet has its start time** (`lib/entriesRefresh.ts`), for entries made on phones.
 - **Practice mode** (`/Demo`) may run races in `globalConfig.demoSeriesId` without membership.
 - **Platform admins** use better-auth's admin role, as Trackable does. Easier to maintain alike. `adminOnly` reads the

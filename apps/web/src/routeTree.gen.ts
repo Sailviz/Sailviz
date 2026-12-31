@@ -37,6 +37,7 @@ import { Route as DashboardMeIndexRouteImport } from './routes/Dashboard/me/inde
 import { Route as DashboardUsersIndexRouteImport } from './routes/Dashboard/Users/index'
 import { Route as DashboardTrackableIndexRouteImport } from './routes/Dashboard/Trackable/index'
 import { Route as DashboardSubscriptionIndexRouteImport } from './routes/Dashboard/Subscription/index'
+import { Route as DashboardSignOnQRCodeIndexRouteImport } from './routes/Dashboard/SignOnQRCode/index'
 import { Route as DashboardSeriesIndexRouteImport } from './routes/Dashboard/Series/index'
 import { Route as DashboardRaceIndexRouteImport } from './routes/Dashboard/Race/index'
 import { Route as DashboardHardwareIndexRouteImport } from './routes/Dashboard/Hardware/index'
@@ -206,6 +207,12 @@ const DashboardSubscriptionIndexRoute =
   DashboardSubscriptionIndexRouteImport.update({
     id: '/Dashboard/Subscription/',
     path: '/Dashboard/Subscription/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DashboardSignOnQRCodeIndexRoute =
+  DashboardSignOnQRCodeIndexRouteImport.update({
+    id: '/Dashboard/SignOnQRCode/',
+    path: '/Dashboard/SignOnQRCode/',
     getParentRoute: () => rootRouteImport,
   } as any)
 const DashboardSeriesIndexRoute = DashboardSeriesIndexRouteImport.update({
@@ -405,6 +412,7 @@ export interface FileRoutesByFullPath {
   '/Dashboard/Hardware': typeof DashboardHardwareIndexRoute
   '/Dashboard/Race': typeof DashboardRaceIndexRoute
   '/Dashboard/Series': typeof DashboardSeriesIndexRoute
+  '/Dashboard/SignOnQRCode': typeof DashboardSignOnQRCodeIndexRoute
   '/Dashboard/Subscription': typeof DashboardSubscriptionIndexRoute
   '/Dashboard/Trackable': typeof DashboardTrackableIndexRoute
   '/Dashboard/Users': typeof DashboardUsersIndexRoute
@@ -463,6 +471,7 @@ export interface FileRoutesByTo {
   '/Dashboard/Hardware': typeof DashboardHardwareIndexRoute
   '/Dashboard/Race': typeof DashboardRaceIndexRoute
   '/Dashboard/Series': typeof DashboardSeriesIndexRoute
+  '/Dashboard/SignOnQRCode': typeof DashboardSignOnQRCodeIndexRoute
   '/Dashboard/Subscription': typeof DashboardSubscriptionIndexRoute
   '/Dashboard/Trackable': typeof DashboardTrackableIndexRoute
   '/Dashboard/Users': typeof DashboardUsersIndexRoute
@@ -523,6 +532,7 @@ export interface FileRoutesById {
   '/Dashboard/Hardware/': typeof DashboardHardwareIndexRoute
   '/Dashboard/Race/': typeof DashboardRaceIndexRoute
   '/Dashboard/Series/': typeof DashboardSeriesIndexRoute
+  '/Dashboard/SignOnQRCode/': typeof DashboardSignOnQRCodeIndexRoute
   '/Dashboard/Subscription/': typeof DashboardSubscriptionIndexRoute
   '/Dashboard/Trackable/': typeof DashboardTrackableIndexRoute
   '/Dashboard/Users/': typeof DashboardUsersIndexRoute
@@ -584,6 +594,7 @@ export interface FileRouteTypes {
     | '/Dashboard/Hardware'
     | '/Dashboard/Race'
     | '/Dashboard/Series'
+    | '/Dashboard/SignOnQRCode'
     | '/Dashboard/Subscription'
     | '/Dashboard/Trackable'
     | '/Dashboard/Users'
@@ -642,6 +653,7 @@ export interface FileRouteTypes {
     | '/Dashboard/Hardware'
     | '/Dashboard/Race'
     | '/Dashboard/Series'
+    | '/Dashboard/SignOnQRCode'
     | '/Dashboard/Subscription'
     | '/Dashboard/Trackable'
     | '/Dashboard/Users'
@@ -701,6 +713,7 @@ export interface FileRouteTypes {
     | '/Dashboard/Hardware/'
     | '/Dashboard/Race/'
     | '/Dashboard/Series/'
+    | '/Dashboard/SignOnQRCode/'
     | '/Dashboard/Subscription/'
     | '/Dashboard/Trackable/'
     | '/Dashboard/Users/'
@@ -756,6 +769,7 @@ export interface RootRouteChildren {
   DashboardHardwareIndexRoute: typeof DashboardHardwareIndexRoute
   DashboardRaceIndexRoute: typeof DashboardRaceIndexRoute
   DashboardSeriesIndexRoute: typeof DashboardSeriesIndexRoute
+  DashboardSignOnQRCodeIndexRoute: typeof DashboardSignOnQRCodeIndexRoute
   DashboardSubscriptionIndexRoute: typeof DashboardSubscriptionIndexRoute
   DashboardTrackableIndexRoute: typeof DashboardTrackableIndexRoute
   DashboardUsersIndexRoute: typeof DashboardUsersIndexRoute
@@ -971,6 +985,13 @@ declare module '@tanstack/react-router' {
       path: '/Dashboard/Subscription'
       fullPath: '/Dashboard/Subscription'
       preLoaderRoute: typeof DashboardSubscriptionIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/Dashboard/SignOnQRCode/': {
+      id: '/Dashboard/SignOnQRCode/'
+      path: '/Dashboard/SignOnQRCode'
+      fullPath: '/Dashboard/SignOnQRCode'
+      preLoaderRoute: typeof DashboardSignOnQRCodeIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/Dashboard/Series/': {
@@ -1236,6 +1257,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardHardwareIndexRoute: DashboardHardwareIndexRoute,
   DashboardRaceIndexRoute: DashboardRaceIndexRoute,
   DashboardSeriesIndexRoute: DashboardSeriesIndexRoute,
+  DashboardSignOnQRCodeIndexRoute: DashboardSignOnQRCodeIndexRoute,
   DashboardSubscriptionIndexRoute: DashboardSubscriptionIndexRoute,
   DashboardTrackableIndexRoute: DashboardTrackableIndexRoute,
   DashboardUsersIndexRoute: DashboardUsersIndexRoute,

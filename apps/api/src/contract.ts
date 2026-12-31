@@ -416,6 +416,8 @@ export const ORPCcontract = {
     claim: oc
       .input(z.object({ tokens: z.array(PhoneTokenSchema).max(20) }))
       .output(z.object({ claimed: z.number() })),
+    // Turns phone sign-on on or off for the active club. Owners only.
+    setEnabled: oc.input(z.object({ enabled: z.boolean() })),
   },
   result: {
     create: oc

@@ -78,6 +78,7 @@ import {
   signOn_club,
   signOn_enter,
   signOn_entries,
+  signOn_setEnabled,
 } from "./routes/signOn";
 import { globalConfig_find, globalConfig_update } from "./routes/globalConfig";
 import { lap_create, lap_delete } from "./routes/lap";
@@ -167,6 +168,7 @@ export const mainRouter = base.router({
     enter: signOn_enter,
     entries: signOn_entries,
     claim: signOn_claim,
+    setEnabled: signOn_setEnabled,
   },
   result: {
     create: createResult,

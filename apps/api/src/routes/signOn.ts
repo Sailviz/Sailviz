@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import prisma from "@sailviz/db";
 import * as Types from "@sailviz/types";
 import { createEntry, findPlace, saveSignOnProfile } from "../entries";
-import { authed, base, findAuth } from "../orpc";
+import { authed, base, findAuth, requireOrgOwner } from "../orpc";
 import { isDemoSeries } from "../raceAccess";
 import { findBoats } from "./boats";
 import { findTodaysRace } from "./race";
@@ -186,5 +186,14 @@ export const signOn_claim = authed.signOn.claim.handler(
       }
     }
     return { claimed };
+  },
+);
+
+export const signOn_setEnabled = authed.signOn.setEnabled.handler(
+  async ({ input, context }) => {
+    await prisma.orgData.update({
+      where: { organizationId: requireOrgOwner(context.auth) },
+      data: { phoneSignOn: input.enabled },
+    });
   },
 );

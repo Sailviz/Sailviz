@@ -6,7 +6,7 @@ import { SeriesIcon } from '@components/icons/series-icon'
 import { SettingsIcon } from '@components/icons/settings-icon'
 import { SignOnIcon } from '@components/icons/sign-on'
 import { SignOutIcon } from '@components/icons/sign-out'
-import { Flag } from 'lucide-react'
+import { Flag, QrCode } from 'lucide-react'
 
 //Info: The following data is used for the sidebar navigation and Cmd K bar.
 export const navCollections: NavCollection[] = [
@@ -121,6 +121,14 @@ export const navCollections: NavCollection[] = [
                         shortcut: ['l', 'l'],
                         url: '/dashboard/Subscription',
                         icon: <HomeIcon />,
+                        isActive: false,
+                        items: []
+                    },
+                    {
+                        title: 'Public SignOn',
+                        shortcut: ['l', 'l'],
+                        url: '/dashboard/SignOnQRCode',
+                        icon: <QrCode />,
                         isActive: false,
                         items: []
                     },
