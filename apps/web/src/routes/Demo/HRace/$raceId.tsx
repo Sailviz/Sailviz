@@ -7,6 +7,7 @@ import { PageSkeleton } from '@components/layout/PageSkeleton'
 import FlagModal from '@components/layout/dashboard/Flag Modal'
 import { Button } from '@components/ui/button'
 import RaceTimer from '@components/layout/race/raceTimer'
+import { PRACTICE_SEQUENCE_LENGTH } from '@components/helpers/startSequence'
 import FleetSelectDialog from '@components/layout/dashboard/FleetSelectModal'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
@@ -105,13 +106,13 @@ function Page() {
     const startRaceButton = async () => {
         const sequenceStartTime = new Date().getTime() / 1000 + 15 // add buffer to ensure timer starts correctly
 
-        setStartTime(new Date().getTime() / 1000 + (race.series?.startSequence == '541go' ? 5 * 60 : 60) + 15) // add buffer to ensure timer starts correctly
+        setStartTime(new Date().getTime() / 1000 + PRACTICE_SEQUENCE_LENGTH + 15) // add buffer to ensure timer starts correctly
 
         await updateRaceMutation.mutateAsync({ ...race, sequenceStartTime: sequenceStartTime })
 
         await Promise.all(
             race.fleets.map(async fleet => {
-                let startDelay = fleet.fleetSettings.start * (race.series!.startSequence === '541go' ? 5 * 60 : 1 * 60)
+                let startDelay = fleet.fleetSettings.start * PRACTICE_SEQUENCE_LENGTH
                 fleet.startTime = sequenceStartTime + startDelay
                 console.log('Setting start time for fleet ' + fleet.id + ' to ' + fleet.startTime)
                 await updateFleetMutation.mutateAsync(fleet)
@@ -488,7 +489,7 @@ function Page() {
     useEffect(() => {
         if (race == undefined) return
 
-        setStartTime(race.sequenceStartTime + (race.series?.startSequence == '541go' ? 5 * 60 : 60))
+        setStartTime(race.sequenceStartTime + PRACTICE_SEQUENCE_LENGTH)
         if (raceMode.length > 1) {
             dynamicSort(race.fleets.flatMap(fleet => fleet.results!))
         } else if (raceMode[0] == raceModeType.Finish) {
@@ -558,6 +559,7 @@ function Page() {
                             <div className='w-1/4 p-2 m-2 border-4 rounded-lg text-lg font-medium'>
                                 Race Time:
                                 <RaceTimer
+                                    practice
                                     // start time is the max start time of all fleets, so that the timer starts at the latest start time.
                                     startTime={startTime}
                                     onFlagChange={handleFlagChange}

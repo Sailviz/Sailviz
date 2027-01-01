@@ -1,4 +1,4 @@
-import { getFiveStartSequence, getThreeStartSequence } from '@components/helpers/startSequence'
+import { getFiveStartSequence, getPracticeStartSequence, getSequenceLength, getThreeStartSequence, PRACTICE_SEQUENCE_LENGTH } from '@components/helpers/startSequence'
 import { useState, useEffect, useRef } from 'react'
 import * as Types from '@sailviz/types'
 
@@ -22,6 +22,8 @@ interface RaceTimerProps {
     onFleetCountdownStart: (fleetId: string) => void
     raceState: raceStateType
     onTimeUpdate: (time: number) => void
+    // Practice mode's short sequence, whatever the series uses
+    practice?: boolean
 }
 
 const RaceTimer: React.FC<RaceTimerProps> = ({
@@ -34,16 +36,11 @@ const RaceTimer: React.FC<RaceTimerProps> = ({
     onFleetStart,
     onFleetCountdownStart,
     raceState,
-    onTimeUpdate
+    onTimeUpdate,
+    practice = false
 }) => {
-    let largestStep = 0
-    switch (race.series!.startSequence) {
-        case '541go':
-            largestStep = 5 * 60 + 15
-            break
-        case '321go':
-            largestStep = 3 * 60 + 15
-    }
+    const sequenceLength = practice ? PRACTICE_SEQUENCE_LENGTH : getSequenceLength(race.series!.startSequence)
+    const largestStep = sequenceLength + 15
 
     race.fleets.sort((a, b) => a.startTime - b.startTime)
 
@@ -82,10 +79,10 @@ const RaceTimer: React.FC<RaceTimerProps> = ({
 
     type FleetType = (typeof race.fleets)[number]
 
-    const getSequenceStepsForFleet = (fleet: FleetType) =>
-        race.series?.startSequence === '541go'
-            ? getFiveStartSequence(fleet.id, fleet.fleetSettings.classFlag, fleet.fleetSettings.preparatoryFlag)
-            : getThreeStartSequence(fleet.id, fleet.fleetSettings.classFlag, fleet.fleetSettings.preparatoryFlag)
+    const getSequenceStepsForFleet = (fleet: FleetType) => {
+        const getSteps = practice ? getPracticeStartSequence : race.series?.startSequence === '541go' ? getFiveStartSequence : getThreeStartSequence
+        return getSteps(fleet.id, fleet.fleetSettings.classFlag, fleet.fleetSettings.preparatoryFlag)
+    }
 
     const getSortedFleets = () => [...raceRef.current.fleets].sort((a, b) => a.startTime - b.startTime)
 
@@ -190,7 +187,7 @@ const RaceTimer: React.FC<RaceTimerProps> = ({
             }
 
             if (pendingChangesRef.current) {
-                const offset = timeLeftRef.current.time + 15 + (race.series!.startSequence === '541go' ? 5 * 60 : 3 * 60)
+                const offset = timeLeftRef.current.time + 15 + sequenceLength
                 console.log('Setting fleet offset to', offset)
                 console.log('sequence start time', race.sequenceStartTime)
                 console.log('current time', currentTime)
@@ -309,7 +306,7 @@ const RaceTimer: React.FC<RaceTimerProps> = ({
                     currentStepRef.current = nextStep
                     const numberFleetsStarted = race.fleets.filter(fleet => fleet.startTime < now + 20).length + race.fleets.reduce((acc, curr) => curr.recalls + acc, 0)
                     console.log('Number of fleets started', numberFleetsStarted)
-                    const newFleetOffset = race.series!.startSequence === '541go' ? 5 * 60 + activeFleetOffset : 3 * 60 + activeFleetOffset
+                    const newFleetOffset = sequenceLength + activeFleetOffset
                     console.log('Setting fleet offset to', newFleetOffset)
                     activeFleetOffset = newFleetOffset
                     fleetOffsetRef.current = newFleetOffset
