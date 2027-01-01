@@ -4,9 +4,7 @@ import dayjs from 'dayjs'
 import FleetHandicapResultsTable from '@components/tables/FleetHandicapResultsTable'
 import { PageSkeleton } from '@components/layout/PageSkeleton'
 import BackButton from '@components/layout/backButton'
-import { Breadcrumbs } from '@components/breadcrumbs'
 import { Button } from '@components/ui/button'
-import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { orpcClient } from '@lib/orpc'
 import type { RaceType } from '@sailviz/types'
@@ -22,13 +20,6 @@ function Page() {
         navigate({ to: '/Demo/HRace/' + race.id })
     }
 
-    const downloadResults = async () => {
-        race.fleets.forEach(async fleet => {
-            // by pointing the browser to the api endpoint, the browser will download the file
-            window.location.assign(`/api/ExportFleetResults?id=${fleet.id}`)
-        })
-    }
-
     useEffect(() => {
         if (race != undefined) {
             console.log(race.Type)
@@ -41,7 +32,7 @@ function Page() {
     return (
         <>
             <div className='bg-green-500 text-center p-3 font-bold grid grid-cols-3 justify-items-start text-xl'>
-                <BackButton route={'/dashboard/home'} />
+                <BackButton route={'/'} />
                 <div className='my-auto text-center justify-self-stretch'>Demo Mode</div>
             </div>
 
@@ -49,7 +40,9 @@ function Page() {
                 <div className='flex flex-wrap justify-center gap-4 w-full'>
                     <div className='flex flex-wrap px-4 divide-y divide-solid w-full justify-center'>
                         <div className='py-4 w-3/5'>
-                            <Breadcrumbs />
+                            <p className='text-sm text-muted-foreground'>
+                                {race.series?.name} &gt; Race {race.number}
+                            </p>
                             <p className='text-2xl'>{race.Type} Race</p>
                             <p className='text-2xl'>{dayjs(race.Time).format('DD/MM/YYYY HH:mm')}</p>
                         </div>
@@ -58,18 +51,12 @@ function Page() {
                                 <Button className='mx-1' onClick={() => openRacePanel()} variant={'green'}>
                                     Race Mode
                                 </Button>
-                                <Button className='mx-1'>Add Entry</Button>
                                 <Button disabled className='mx-1'>
                                     Calculate
                                 </Button>
-                                <Link to={`/PrintPaperResults/${race.id}`}>
-                                    <Button className='mx-1'>Print Race Sheet</Button>
-                                </Link>
-
                                 <Button className='mx-1' disabled>
                                     Upload Entries
                                 </Button>
-                                <Button onClick={downloadResults}>Download Results</Button>
                             </div>
                         </div>
                         <div className='py-4 w-full'>
