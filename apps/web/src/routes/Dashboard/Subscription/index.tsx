@@ -6,7 +6,7 @@ import { orpcClient } from '@lib/orpc'
 import type { Session } from '@sailviz/auth/client'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
-import { Page as PricingPage } from '../../Pricing'
+import { TrialOffer } from '../../Pricing'
 
 function Page() {
     const session: Session = useLoaderData({ from: `__root__` })
@@ -48,7 +48,7 @@ function Page() {
                     </div>
                 </CardContent>
             </Card>
-            {stripe.subscriptionStatus !== 'active' && <PricingPage />}
+            {stripe.subscriptionStatus !== 'active' && <TrialOffer />}
         </div>
     )
 }

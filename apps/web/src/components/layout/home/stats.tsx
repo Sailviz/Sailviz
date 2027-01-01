@@ -1,40 +1,21 @@
-import { MoveUpRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { Button } from '@components/ui/button'
 import { orpcClient } from '@lib/orpc'
+
 export function Stats() {
     const { data: laps } = useQuery(orpcClient.lap.global.queryOptions())
 
-    const { data: orgs } = useQuery(orpcClient.organization.all.queryOptions())
-
-    const orgCount = orgs ? orgs.length : 0
-
     return (
-        <div className='w-full bg-white py-20 lg:py-40'>
-            <div className='container mx-auto'>
-                <div className='grid grid-cols-1 lg:grid-cols-2 gap-10'>
-                    <div className='flex gap-4 flex-col items-start'>
-                        <div className='flex gap-2 flex-col'>
-                            <h2 className='text-4xl md:text-6xl tracking-tighter font-bold text-left'>Trusted by Many</h2>
-                            <p className='text-lg lg:max-w-sm leading-relaxed tracking-tight text-muted-foreground text-left'>
-                                Simplify race management with a platform designed to make your life easier. Join the growing community of clubs and sailors who trust SailViz.
-                            </p>
-                        </div>
-                    </div>
-                    <div className='flex justify-center items-center'>
-                        <div className='grid text-left grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 w-full gap-6'>
-                            <div className='flex gap-0 flex-col justify-between p-6 border rounded-md shadow-md'>
-                                <MoveUpRight className='w-6 h-6 mb-10 text-blue-500' />
-                                <h2 className='text-5xl tracking-tighter font-bold flex flex-row gap-4 items-end'>{laps}</h2>
-                                <p className='text-base leading-relaxed tracking-tight text-muted-foreground'>Laps Raced</p>
-                            </div>
-                            <div className='flex gap-0 flex-col justify-between p-6 border rounded-md shadow-md'>
-                                <MoveUpRight className='w-6 h-6 mb-10 text-blue-500' />
-                                <h2 className='text-5xl tracking-tighter font-bold flex flex-row gap-4 items-end'>{orgCount}</h2>
-                                <p className='text-base leading-relaxed tracking-tight text-muted-foreground'>Clubs Using SailViz</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        <div className='w-full bg-white text-gray-950 py-16 lg:py-24'>
+            <div className='container mx-auto px-4 flex flex-col gap-4 items-center text-center'>
+                <h2 className='text-3xl md:text-4xl tracking-tight font-bold'>In use at Whitefriars Sailing Club</h2>
+                {laps !== undefined && <p className='text-lg text-gray-600'>{laps.toLocaleString('en-GB')} laps recorded with SailViz so far.</p>}
+                <Button asChild variant='outline'>
+                    <Link to='/club/$orgName' params={{ orgName: 'WhitefriarsSC' }}>
+                        See their results
+                    </Link>
+                </Button>
             </div>
         </div>
     )

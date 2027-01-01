@@ -1,69 +1,83 @@
 import { Check } from 'lucide-react'
-import { Badge } from '@components/ui/badge'
+import { Button } from '@components/ui/button'
+import { Link } from '@tanstack/react-router'
+
+const raceFeatures = [
+    { title: 'Run the start', text: 'The screen counts down and shows which flags to raise. Connect a horn and it sounds the signals too.' },
+    { title: 'Record laps and finishes', text: 'Tap a boat as it crosses the line. Undo a wrong tap, or retire a boat, from the same screen.' },
+    { title: 'Handicap and pursuit races', text: 'Race one fleet, or several with their own starts.' }
+]
+
+const clubNeeds = ['A tablet, touchscreen or laptop with a web browser', 'An internet connection where you run the race', 'Your usual horn and flags']
 
 export const Features = () => (
-    <div className='w-full bg-gray-100 py-20' id='features-section'>
-        <div className='container mx-auto'>
-            <div className='flex gap-4 py-10 lg:py-20 flex-col items-center'>
-                <div className='flex gap-2 flex-col text-center'>
-                    <h2 className='text-4xl md:text-6xl tracking-tighter font-bold'>Why Choose SailViz?</h2>
-                    <p className='text-lg md:text-xl leading-relaxed tracking-tight text-muted-foreground max-w-3xl'>
-                        Discover the features that make SailViz the ultimate solution for sailing race management.
+    <div className='w-full bg-gray-100 text-gray-950 py-16 lg:py-24' id='features-section'>
+        <div className='container mx-auto px-4 flex flex-col gap-16 lg:gap-24'>
+            <div className='grid grid-cols-1 md:grid-cols-3 gap-10'>
+                {raceFeatures.map(feature => (
+                    <div key={feature.title} className='flex flex-col gap-2'>
+                        <h2 className='text-xl font-semibold'>{feature.title}</h2>
+                        <p className='text-gray-600'>{feature.text}</p>
+                    </div>
+                ))}
+            </div>
+
+            <div className='grid grid-cols-1 lg:grid-cols-2 gap-10 items-center'>
+                <div className='flex flex-col gap-4'>
+                    <h2 className='text-3xl md:text-4xl tracking-tight font-bold'>Sign on without the paper</h2>
+                    <p className='text-lg text-gray-600'>
+                        Sailors enter on a screen in the clubhouse, or scan a QR code and sign on from their phone. The race officer gets a list they can read, with no
+                        retyping.
                     </p>
                 </div>
-                <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 pt-12 w-full'>
-                    <div className='flex flex-row gap-6 items-start'>
-                        <Check className='w-6 h-6 mt-2 text-blue-500' />
-                        <div className='flex flex-col gap-2'>
-                            <h3 className='text-xl font-semibold'>Automated Start Procedure</h3>
-                            <p className='text-muted-foreground text-base'>Customizable start sequences with automated sound signals to ensure precision.</p>
-                        </div>
-                    </div>
-                    <div className='flex flex-row gap-6 items-start'>
-                        <Check className='w-6 h-6 mt-2 text-blue-500' />
-                        <div className='flex flex-col gap-2'>
-                            <h3 className='text-xl font-semibold'>Touch-Friendly Interface</h3>
-                            <p className='text-muted-foreground text-base'>Designed for seamless use on touchscreens, making race management intuitive.</p>
-                        </div>
-                    </div>
-                    <div className='flex flex-row gap-6 items-start'>
-                        <Check className='w-6 h-6 mt-2 text-blue-500' />
-                        <div className='flex flex-col gap-2'>
-                            <h3 className='text-xl font-semibold'>Digital Race Entry</h3>
-                            <p className='text-muted-foreground text-base'>Ensure accuracy and readability with digital entry forms.</p>
-                        </div>
-                    </div>
-                    <div className='flex flex-row gap-6 items-start'>
-                        <Check className='w-6 h-6 mt-2 text-blue-500' />
-                        <div className='flex flex-col gap-2'>
-                            <div className='flex flex-row gap-3 items-start'>
-                                <h3 className='text-xl font-semibold'>Live Results</h3>
-                                <Badge className='bg-blue-500 text-white dark:bg-blue-600 my-auto' variant='outline'>
-                                    Pro
-                                </Badge>
-                            </div>
-                            <p className='text-muted-foreground text-base'>View corrected results in real-time, keeping everyone informed.</p>
-                        </div>
-                    </div>
-                    <div className='flex flex-row gap-6 items-start'>
-                        <Check className='w-6 h-6 mt-2 text-blue-500' />
-                        <div className='flex flex-col gap-2'>
-                            <div className='flex flex-row gap-3 items-start'>
-                                <h3 className='text-xl font-semibold'>Multiple Fleets</h3>
-                                <Badge className='bg-blue-500 text-white dark:bg-blue-600 my-auto' variant='outline'>
-                                    Pro
-                                </Badge>
-                            </div>
-                            <p className='text-muted-foreground text-base'>Manage races with multiple fleets simultaneously for added flexibility.</p>
-                        </div>
-                    </div>
-                    <div className='flex flex-row gap-6 items-start'>
-                        <Check className='w-6 h-6 mt-2 text-blue-500' />
-                        <div className='flex flex-col gap-2'>
-                            <h3 className='text-xl font-semibold'>Trackable.uk Integration</h3>
-                            <p className='text-muted-foreground text-base'>Live boat position tracking with laps and timing for enhanced accuracy.</p>
-                        </div>
-                    </div>
+                <img
+                    src='/images/home-sign-on.png'
+                    alt='The sign-on page on a phone, with the sailor, boat and races filled in'
+                    width={780}
+                    height={1660}
+                    loading='lazy'
+                    className='w-60 h-auto mx-auto rounded-3xl border-8 border-gray-900 shadow-xl'
+                />
+            </div>
+
+            <div className='flex flex-col gap-6'>
+                <div className='flex flex-col gap-4 max-w-3xl'>
+                    <h2 className='text-3xl md:text-4xl tracking-tight font-bold'>Results as soon as racing ends</h2>
+                    <p className='text-lg text-gray-600'>
+                        SailViz works out the corrected times from each boat's handicap. Show live results on a clubhouse screen, and let sailors look them up at home.
+                    </p>
+                </div>
+                <img
+                    src='/images/home-results.png'
+                    alt='A results table with each boat’s position, elapsed time, corrected time and laps'
+                    width={1848}
+                    height={795}
+                    loading='lazy'
+                    className='w-full h-auto rounded-lg border bg-white shadow-xl'
+                />
+            </div>
+
+            <div className='grid grid-cols-1 lg:grid-cols-2 gap-10'>
+                <div className='flex flex-col gap-4 rounded-lg bg-white p-6 border'>
+                    <h2 className='text-2xl font-bold'>What your club needs</h2>
+                    <ul className='flex flex-col gap-3'>
+                        {clubNeeds.map(need => (
+                            <li key={need} className='flex gap-3'>
+                                <Check className='size-5 mt-0.5 shrink-0 text-blue-600' />
+                                {need}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className='text-gray-600'>We'll help you get set up.</p>
+                </div>
+                <div className='flex flex-col gap-4 items-start rounded-lg bg-white p-6 border'>
+                    <h2 className='text-2xl font-bold'>Add live tracking (optional)</h2>
+                    <p className='text-gray-600'>Put a Trackable tracker on each boat to follow the race live on a map and see every boat's lap times.</p>
+                    <Button asChild variant='outline'>
+                        <Link to='/Pricing' hash='contact'>
+                            Ask about trackers
+                        </Link>
+                    </Button>
                 </div>
             </div>
         </div>

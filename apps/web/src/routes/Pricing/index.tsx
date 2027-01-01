@@ -1,72 +1,44 @@
 import { Check } from 'lucide-react'
-import { Button } from '@components/ui/button'
-import { useState } from 'react'
-import { Switch } from '@components/ui/switch'
 import { createFileRoute } from '@tanstack/react-router'
 import HomeNav from '@components/layout/home/navbar'
+import { Footer } from '@components/layout/home/footer'
+import { ContactEmail } from '@components/layout/home/contact'
 
-export function Page() {
-    const [monthly, setMonthly] = useState(true)
+const features = ['Unlimited races', 'Unlimited entries', 'Multiple fleets', 'Live results', 'Email support']
+
+/** What a club gets, and how to ask for it. Also shown to clubs without a plan, in their settings. */
+export function TrialOffer() {
     return (
-        <>
-            <HomeNav />
-
-            <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12'>
-                <div className='flex flex-row items-center justify-center mb-8'>
-                    <div className='text-lg font-bold'>Annually</div>
-                    <Switch
-                        checked={monthly}
-                        onCheckedChange={checked => {
-                            setMonthly(checked)
-                        }}
-                        className='m-4'
-                    >
-                        <span className='text-sm text-gray-600'>Monthly</span>
-                        <span className='ml-2 text-sm text-gray-600'>Yearly</span>
-                    </Switch>
-                    <div className='text-lg font-bold'>Monthly</div>
-                </div>
-                <div className='grid md:grid-cols-2 gap-8 max-w-xl mx-auto'>
-                    <PricingCard
-                        name={'SailViz'}
-                        price={monthly ? 30 : 330}
-                        interval={monthly ? 'month' : 'year'}
-                        features={['Unlimited Races', 'Unlimited Entries', 'Email Support']}
-                        priceId={monthly ? 'price_1RWlKP02rrqm9SsNwEEvRUMu' : 'price_1RX3nv02rrqm9SsN8D8hJPdg'}
-                    />
-                    <PricingCard
-                        name={'SailViz Pro'}
-                        price={monthly ? 50 : 550}
-                        interval={monthly ? 'month' : 'year'}
-                        features={['Everything in Base, and:', 'Multiple Fleets', 'Live Results']}
-                        priceId={monthly ? 'price_1RX5Cb02rrqm9SsNxUCifUrq' : 'price_1RX5D602rrqm9SsNadC6XPNn'}
-                    />
-                </div>
-            </div>
-        </>
-    )
-}
-
-function PricingCard({ name, price, interval, features, priceId }: { name: string; price: number; interval: string; features: string[]; priceId?: string }) {
-    return (
-        <div className='pt-6'>
-            <h2 className='text-2xl font-medium mb-2'>{name}</h2>
-            <p className='text-4xl font-medium mb-6'>
-                £{price} <span className='text-xl font-normal '>per club / {interval}</span>
-            </p>
-            <ul className='space-y-4 mb-8'>
-                {features.map((feature, index) => (
-                    <li key={index} className='flex items-start'>
-                        <Check className='h-5 w-5 text-orange-500 mr-2 mt-0.5 shrink-0' />
-                        <span className=''>{feature}</span>
+        <div className='flex flex-col gap-6 items-start'>
+            <h1 className='text-4xl font-bold tracking-tight'>Free trial for the 2027 season</h1>
+            <p className='text-lg text-muted-foreground'>Use SailViz for your club's racing in 2027, free. We'll help you get set up.</p>
+            <ul className='space-y-4'>
+                {features.map(feature => (
+                    <li key={feature} className='flex items-start'>
+                        <Check className='h-5 w-5 text-blue-600 mr-2 mt-0.5 shrink-0' />
+                        {feature}
                     </li>
                 ))}
             </ul>
-            {/* TODO */}
-            <form action={'null'}>
-                <input type='hidden' name='priceId' value={priceId} />
-                <Button> Start Now </Button>
-            </form>
+            <section id='contact' className='w-full scroll-mt-24 rounded-lg border p-6 flex flex-col gap-3'>
+                <h2 className='text-2xl font-bold'>Set up your club</h2>
+                <p>Email us with your club's name and roughly how many boats you race. Ask about trackers too, if you'd like live tracking.</p>
+                <div className='text-lg font-medium'>
+                    <ContactEmail />
+                </div>
+            </section>
+        </div>
+    )
+}
+
+function Page() {
+    return (
+        <div className='flex min-h-svh flex-col'>
+            <HomeNav />
+            <main className='flex-1 w-full max-w-xl mx-auto px-4 py-12'>
+                <TrialOffer />
+            </main>
+            <Footer />
         </div>
     )
 }
